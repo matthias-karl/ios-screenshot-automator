@@ -84,7 +84,7 @@ open class ScreenshotTestCase: XCTestCase {
         #endif
 
         #if os(iOS) || os(tvOS)
-        let png = Self.uprightPNG(screenshot)
+        let png = Self.uprightPNG(screenshot, pose: Self.pose)
         #else
         let png = screenshot.pngRepresentation
         #endif
@@ -121,20 +121,29 @@ open class ScreenshotTestCase: XCTestCase {
     }
 
     #if os(iOS) || os(tvOS)
-    /// `pngRepresentation` is the raw framebuffer. The inner display of an opened iPhone Duo is a portrait panel
-    /// that shows landscape content: the `UIImage` then reports a landscape size for a portrait bitmap and carries
-    /// the rotation as its orientation. Only in that case the image is redrawn upright; every other screenshot
-    /// is the framebuffer as it is.
-    private static func uprightPNG(_ screenshot: XCUIScreenshot) -> Data {
+    /// `pngRepresentation` is the raw framebuffer, which is not always upright on the iPhone Duo's inner display:
+    /// - Opened flat it is a portrait bitmap with landscape content; the `UIImage` carries the 90° turn as its
+    ///   orientation, and the image is redrawn with it.
+    /// - In tabletop pose `XCUIScreen` returns the display upside down but still reports `.up`
+    ///   (Xcode 27.1, iOS 27.1; `simctl io screenshot` and DeviceHub show it upright). It is turned by 180° here.
+    ///   Should XCTest report the turn one day, the orientation is no longer `.up` and the first rule applies.
+    /// Every other screenshot is the framebuffer as it is.
+    private static func uprightPNG(_ screenshot: XCUIScreenshot, pose: ShotProtocol.Pose?) -> Data {
         let image = screenshot.image
-        guard let bitmap = image.cgImage, (bitmap.width > bitmap.height) != (image.size.width > image.size.height) else {
-            return screenshot.pngRepresentation
-        }
+        let upsideDown = pose == .tabletop && image.imageOrientation == .up
+        guard image.imageOrientation != .up || upsideDown else { return screenshot.pngRepresentation }
         let format = UIGraphicsImageRendererFormat()
         format.scale = image.scale
         format.opaque = true
-        let renderer = UIGraphicsImageRenderer(size: image.size, format: format)
-        return renderer.pngData { _ in image.draw(in: CGRect(origin: .zero, size: image.size)) }
+        let size = image.size
+        let renderer = UIGraphicsImageRenderer(size: size, format: format)
+        return renderer.pngData { context in
+            if upsideDown {
+                context.cgContext.translateBy(x: size.width, y: size.height)
+                context.cgContext.rotate(by: .pi)
+            }
+            image.draw(in: CGRect(origin: .zero, size: size))
+        }
     }
     #endif
 
