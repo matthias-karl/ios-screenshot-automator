@@ -95,9 +95,10 @@ Paths (`project`, `workspace`, `frameImage`, `output`) are relative to the folde
 | Field | Default | Meaning |
 |---|---|---|
 | `background` | gradient `#2B2B2F` → `#5A5A63`, angle 135 | Either `{ "color": "#RRGGBB" }` or `{ "gradient": [colors…], "angle": 135 }`: `gradient` lists at least two stops, `angle` (default 135) sets the direction, see [Frame styles](#frame-styles-background-captions). Colors are `#RGB` or `#RRGGBB`. |
-| `frame` | `outline` | `outline`, `bezel`, `image` or `none`, see [Frame styles](#frame-styles-background-captions). |
+| `frame` | `outline` | `outline`, `bezel`, `image` or `none`, see [Frame styles](#frame-styles-background-captions). `iphone-duo-tabletop` defaults to `tabletop3d` (only valid there). |
 | `frameColor` | `#000000` | Line / ring color. |
 | `frameImage` | none | PNG for `frame: image`; required in that case. |
+| `tabletop` | `{"hingeAngle": 105, "yaw": -28, "pitch": 18}` | View of the `tabletop3d` frame in degrees: `hingeAngle` 60–170 (180 = flat), `yaw` −60–60 (turn around the vertical axis; negative shows the device from the right), `pitch` 5–60 (how far the camera looks down). Missing fields keep their default. |
 | `caption` | white, top | `color` (default `#FFFFFF`), `position` (`top` or `bottom`, default `top`) and `font` (path to a `.ttf`/`.otf`, default the bold system font). `"caption": null` switches all text off (for example on the Watch). |
 
 Rules the tool enforces (each problem is reported as `path: message`, exit code 2):
@@ -105,6 +106,7 @@ Rules the tool enforces (each problem is reported as `path: message`, exit code 
 - Shot names contain only letters, digits, `_` and `-`.
 - Titles and subtitles must exist for **every** language and use exactly the configured language codes (a title under `de` while the language is `de-DE` is an error with the hint to use `de-DE`).
 - `frame: image` needs `frameImage`; colors must be valid; `landscape` entries must be in `sizes`.
+- `frame: tabletop3d` only in `sizeStyles.iphone-duo-tabletop` (where it is the default anyway); `iphone-duo-tabletop` is always portrait, so it may not appear in `landscape`; `tabletop` angles must lie in the ranges above.
 - An iPhone size set needs `iphone-6.3`, an iPad size set needs `ipad-13`, Mac needs `mac`, Apple TV needs `appletv` (App Store requirement). More than one Watch size is an error. A set without iPhone Duo gives a warning (from April 2027 required for apps built with the iOS 27.1 SDK).
 
 ## Sizes
@@ -126,7 +128,7 @@ The only hand-maintained table is `Sources/ScreenshotCore/StoreSizes.swift`. Ver
 | `watch-series` | watchOS | no | 416×496, 396×484 |
 | `watch-se` | watchOS | no | 368×448 |
 
-A size is chosen like this: among the installed device types with a display of an accepted pixel size (earlier entries in the list win), the one with the newest minimum runtime, then the highest installed runtime of that device. No match installed: error naming the size and the pixel sizes wanted; the tool never uses another size. PNG or JPEG, no alpha channel and 1 to 10 images per size and language are checked for every final image.
+A size is chosen like this: among the installed device types with a display of an accepted pixel size (earlier entries in the list win), the one with the newest minimum runtime, then the highest installed runtime of that device. No match installed: error naming the size and the pixel sizes wanted; the tool never uses another size. PNG or JPEG, no alpha channel, at least one image per size and language, and at most 10 per App Store slot and language are checked for every final image. `iphone-duo-tabletop` has no slot of its own: its images go into the slot of `iphone-duo-inner`, so both count together.
 
 ## Frame styles, background, captions
 
@@ -136,6 +138,7 @@ A size is chosen like this: among the installed device types with a display of a
 | `bezel` | Filled ring (2.2 % of the device width) around the screen, like a stylized case. Same island rule. |
 | `image` | Your own PNG with a transparent screen area in its center. The tool finds the area by walking from the image center to the first opaque pixel on each side. The area's aspect ratio must match the screenshot within 1 %, otherwise the run fails. No island is added. |
 | `none` | Screenshot with rounded corners straight on the background. |
+| `tabletop3d` | Only for `iphone-duo-tabletop`, and its default there. The iPhone Duo half open on the table in 3D: the portrait screenshot is split at the fold (the middle row), the lower half lies flat on the table, the upper half stands in the hinge angle. Bodies with thickness and light shading, round outer corners from the device profile, the hinge as a roller, a soft shadow on the table, outlines in `frameColor`. The device fills the width below the title. Change the view with `tabletop`. |
 
 On macOS the window screenshot is drawn with a soft shadow on the canvas (16:10), whatever `frame` says. Devices with two displays (iPhone Duo) get no drawn island.
 
@@ -147,8 +150,8 @@ On macOS the window screenshot is drawn with a soft shadow on the canvas (16:10)
 
 | Command | Purpose |
 |---|---|
-| `screenshots init` | Asks for scheme, UI-test target, sizes, languages, frame style and two gradient colors; writes `screenshots.json` and `<UITestTarget>/Screenshots.swift`, offers to add `screenshots/raw/` and `screenshots/.work/` to `.gitignore`. Never overwrites an existing config or test file. The wizard offers iOS sizes; add tvOS/macOS/watchOS targets by hand. **Without a terminal or with `--yes` it asks nothing**: `--scheme`, `--ui-tests`, `--size` (repeatable), `--language` (repeatable), `--frame`, `--frame-image`, `--gradient` (twice) override the defaults, `--no-gitignore` leaves `.gitignore` alone; invalid values exit with 2. |
-| `screenshots run` | Capture, compose, validate, write `index.html`. Filters: `--size`, `--language`, `--scheme` (repeatable). |
+| `screenshots init` | Asks for scheme, UI-test target, sizes, languages, frame style and two gradient colors; writes `screenshots.json` and `<UITestTarget>/Screenshots.swift`, offers to add `screenshots/raw/` and `screenshots/.work/` to `.gitignore`. Never overwrites an existing config or test file. The wizard offers iOS sizes and preselects the required ones plus every installed one except `iphone-duo-inner` and `iphone-duo-tabletop` (they need the device folded by hand); add tvOS/macOS/watchOS targets by hand. **Without a terminal or with `--yes` it asks nothing**: `--scheme`, `--ui-tests`, `--size` (repeatable), `--language` (repeatable), `--frame`, `--frame-image`, `--gradient` (twice) override the defaults, `--no-gitignore` leaves `.gitignore` alone; invalid values exit with 2. |
+| `screenshots run` | Capture, compose, validate, write `index.html`. Filters: `--size`, `--language`, `--scheme` (repeatable). A run that needs the iPhone Duo in two poses (`iphone-duo-inner` and `iphone-duo-tabletop`) stops before the second one and waits for Enter while you change the pose; without a terminal it stops before capturing and tells you to run the sizes one after another. |
 | `screenshots compose` | Rebuild final images from existing raw images. Starts no simulator. Same filters. |
 | `screenshots check` | Config, installed simulators, required sizes, texts without a matching shot (once `raw/` has images). Changes nothing. |
 | `screenshots sizes` | All known sizes and the chosen simulator. |
@@ -187,17 +190,47 @@ Add the package product `ScreenshotAutomator` to the UI-test target and subclass
 | `waitFor(_:timeout:)` | `waitForExistence`, returns `Bool`. |
 | `class var launchArguments` | Default `-UITEST -LOAD_MOCK_DATA -DISABLE_ANIMATIONS -SKIP_ONBOARDING`; override to change. |
 | `class var settleDelay` | 0.5 s. |
+| `isTabletop` | `true` while `iphone-duo-tabletop` is captured. Take tabletop-only shots with `try XCTSkipUnless(isTabletop)` and skip the others with `try XCTSkipIf(isTabletop)`. |
 
 Your app reacts to the launch arguments itself, for example `CommandLine.arguments.contains("-UITEST")`. Other states can be started with your own arguments (`-SCREEN detail`). System permission dialogs are tapped away by an interruption handler (last button), independent of language; for a controlled result grant permissions through `permissions` instead.
 
-On a device with two displays `shot()` captures the display named by the tool (`primary`, `primary-1`) and fails if the app is not running on it.
+On a device with two displays `shot()` captures the display named by the tool (`primary`, `primary-1`) and fails if the app is not running on it. For `iphone-duo-inner` the app must be landscape (opened flat), for `iphone-duo-tabletop` portrait (tabletop pose); `shot()` waits up to 5 s for that (after folding, the app takes about 3 s to turn) and otherwise fails with what to set in DeviceHub.
 
 **Tabs.** SwiftUI's `TabView` ignores an `accessibilityIdentifier` on its tabs (the identifier lands on the tab's content). On iPhone, iPad and iPhone Duo the system exposes the SF Symbol name of each tab as the identifier of the tab button, so give every tab its own symbol and use `tap(id: "list.bullet")` (see `Example/`). On Apple TV navigate with `XCUIRemote`.
 
 ## Platform notes
 
 - **iPhone, iPad.** Status bar override and appearance through `simctl`. iPad uses the floating tab bar on iPadOS 18+ (no `TabBar` element); see Tabs above.
-- **iPhone Duo.** Booted, the device is **closed**: the app runs on the outer display (`iphone-duo-outer`, works fully automatically). The inner display (`iphone-duo-inner`) lights up only when the device is **unfolded**, and the app then shows in landscape. There is no public way to unfold a simulator from the command line (Xcode 27 has no `Simulator.app` any more; DeviceHub offers nothing a script can drive). Unfold it by hand, then run `screenshots run --size iphone-duo-inner` with `"landscape": ["iphone-duo-inner"]` in the target; the tool uses the running device and leaves it running. A closed device fails with `The app is not running on display "primary-1"` instead of producing a black image. The inner size is therefore not part of the example configuration.
+- **iPhone Duo.** The device has three poses, and only the first works without a human:
+  - **Closed** (after booting): the app runs on the outer display, `iphone-duo-outer`. Fully automatic.
+  - **Opened flat**: the inner display lights up and shows the app in landscape, `iphone-duo-inner` with `"landscape": ["iphone-duo-inner"]` in the target.
+  - **Tabletop** (half open, standing on the table): the inner display shows the app **in portrait**, with the fold as a horizontal band across the middle (`GeometryProxy.reservedRegions(kind: .division)`; `ArrangementView { … } secondary: { … }.arrangementViewStyle(.split)` splits exactly there). `iphone-duo-tabletop` captures it and draws it in 3D (`tabletop3d`).
+
+  There is no public way to change the pose from the command line (`simctl` and `devicectl` cannot; Xcode 27 has no `Simulator.app` any more). Set it in **DeviceHub** (the "Tabletop" preset or the hinge slider), then run `screenshots run --size iphone-duo-inner` or `--size iphone-duo-tabletop`. The tool uses the running device and leaves it running; the pose is lost when the simulator shuts down. The wrong pose fails with a message saying which pose is needed instead of producing a wrong or black image. Both inner sizes are therefore not part of the example configuration; to add the tabletop, extend it like this and give the app a screen of its own for the table (see `TabletopView` and `testTabletop` in `Example/`):
+
+```json
+{
+  "version": 2,
+  "project": "Demo.xcodeproj",
+  "targets": [
+    {
+      "platform": "iOS",
+      "scheme": "Demo",
+      "tests": "DemoUITests/Screenshots",
+      "sizes": ["iphone-6.3", "iphone-duo-outer", "iphone-duo-tabletop", "ipad-13"]
+    }
+  ],
+  "languages": ["de-DE", "en-US"],
+  "style": {
+    "background": { "gradient": ["#1f881b", "#79b474"], "angle": 135 },
+    "tabletop": { "hingeAngle": 105, "yaw": -28, "pitch": 18 }
+  },
+  "shots": {
+    "05_Tabletop": { "title": { "de-DE": "Gießplan auf dem Tisch", "en-US": "Your watering plan on the table" } }
+  }
+}
+```
+
 - **Apple TV.** Landscape, outline without corner radius. No touch: navigate with `XCUIRemote.shared.press(…)` or start in a state with launch arguments. tvOS simulators cannot switch appearance, so only `light` is supported; `dark` fails with a clear message.
 - **Mac and Apple Watch.** Implemented and unit-tested but **not verified against a real run yet**; they need local setup (UI automation on the Mac, a watchOS runtime). See [issue #6](https://github.com/matthias-karl/ios-screenshot-automator/issues/6).
 - **Landscape.** List sizes in `landscape` to rotate the device (primary display only) and get landscape output.
@@ -218,9 +251,11 @@ On a device with two displays `shot()` captures the display named by the tool (`
 | `produced the shot "…" more than once` | Two `shot` calls with the same name in one run; names must be unique per run. |
 | `screenshot protocol version …` | The `ScreenshotAutomator` package in your app and the installed tool are different releases; update both. |
 | `raw image … is …; not a valid size for …` | The test ran on the wrong simulator. Plan and run use the same selection; check what is booted. |
-| `has texts, but no test produced a shot named "…"` | A title in `shots` without a matching `shot("…")`, or you filtered the run. Fix the name or remove the entry. |
+| `has texts, but no test produced a shot named "…"` | A title in `shots` without a matching `shot("…")`. Fix the name or remove the entry. Only a run over every size checks this (some shots exist for one size only, such as a tabletop screen). |
 | `all languages need the same shots` | One language lacks a shot (a failed run); fix the failing run. |
-| `The app is not running on display "primary-1"` | The iPhone Duo is closed; unfold it, see [Platform notes](#platform-notes). |
+| `The iPhone Duo is not opened flat` / `is not in tabletop pose` | The Duo is in another pose (or closed). Set the pose in DeviceHub and run again, see [Platform notes](#platform-notes). |
+| `This run needs the iPhone Duo in 2 poses` | `iphone-duo-inner` and `iphone-duo-tabletop` in one run without a terminal. Run them one after another with `--size`. |
+| `a tabletop shot is portrait` | The raw image of `iphone-duo-tabletop` is landscape: the Duo was opened flat. |
 | `Multiple matching elements` / tab not found | Use `tap(id:)` (takes the first match); tabs need distinct SF Symbols, see Tabs. |
 | `tvOS simulators cannot switch appearance` | Use `"appearances": ["light"]` for the tvOS target. |
 | `Invalid shot name` | Letters, digits, `_` and `-` only. |

@@ -75,8 +75,27 @@ Computer-Use ebenfalls keine Fenster). Ein Skript hätte nichts zum Anklicken. M
 **Gewählter Weg: manuell bereitstellen** (Spec 7, Regel 3). Ist das Duo gebootet **und aufgeklappt**, funktioniert alles weitere vollautomatisch:
 `screenshots run --size iphone-duo-inner` nutzt das laufende Gerät (der Runner bootet und beendet nur Geräte, die er selbst gestartet hat), Ergebnis: 2853×2007 px quer, 9:41.
 Dafür waren drei Korrekturen nötig, die jetzt im Code stecken:
-1. `XCUIScreen.screenshot()` des Innendisplays liefert das hochformatige Panel unrotiert (Inhalt 90° gedreht); `shot()` zeichnet das `UIImage` mit seiner Ausrichtung neu, **nur** wenn Bild- und Bitmapformat sich widersprechen.
+1. `XCUIScreen.screenshot()` des Innendisplays liefert das hochformatige Panel unrotiert (Inhalt 90° gedreht); `shot()` zeichnet das `UIImage` mit seiner Ausrichtung neu, **nur** wenn sie nicht `.up` ist (anfangs: wenn Bild- und Bitmapformat sich widersprechen; seit Nachtrag 2 allgemeiner).
 2. Der Runner dreht nur das Hauptdisplay (`XCUIDevice.orientation`); das aufgeklappte Duo zeigt das Innendisplay von sich aus quer.
 3. Die Rohgröße wird mit einem Pixel Toleranz geprüft (Punktgröße 668,67 × 3 wird zu 2006 abgeschnitten).
 In der Konfiguration gehört `"landscape": ["iphone-duo-inner"]` ins Target (Ausgabebild quer, 2853×2007; der Validator akzeptiert die gedrehte Größe).
-Ist das Gerät zugeklappt, schlägt `shot()` mit „The app is not running on display "primary-1" … Is the device open?“ fehl statt ein schwarzes Bild zu liefern.
+Ist das Gerät zugeklappt, schlägt `shot()` fehl statt ein schwarzes Bild zu liefern (anfangs „The app is not running on display "primary-1" …“, seit Nachtrag 2 „The iPhone Duo is not opened flat …“).
+
+## V1, Nachtrag 2: iPhone Duo in Tisch-Haltung (`iphone-duo-tabletop`, 2026-11-23)
+
+Versuch mit einer Wegwerf-App (`dev.spike.hinge`), Xcode 27.1, Simulator „iPhone Duo“, iOS 27.1:
+
+- Die Haltung lässt sich nur in DeviceHub einstellen (Voreinstellung „Tabletop“ oder Scharnier-Regler). `simctl` und `devicectl` können es nicht; nach `shutdown` ist sie weg.
+- In Tisch-Haltung meldet `onHingeChange` `partiallyOpen 128°`. Die App bleibt auf dem Innendisplay (`primary-1`), das Außendisplay ist schwarz.
+- Die App läuft **hochkant**: 669×951 pt, Rohbild 2007×2853 px (über `XCUIScreen` 2006×2852) – das ist der App-Store-Slot „iPhone Duo innen“ im Hochformat.
+- Falz: `GeometryProxy.reservedRegions(kind: .division)` liefert einen aktiven Bereich mit frame 0,455 669×40 pt (waagerechtes Band in der Mitte). `ArrangementView { … } secondary: { … }.arrangementViewStyle(.split)` (iOS 27.1) teilt oben/unten genau dort. UIKit: `UIView.reservedRegions(kind: .division)`, `UIArrangementViewController` mit `UISplitArrangement`.
+- Nach dem Umklappen braucht die App etwa 3 s, bis sie von quer auf hochkant gewechselt ist und der Falz stimmt. `shot()` wartet deshalb bis zu 5 s auf die passende Haltung.
+- Die Haltung lässt sich nicht per Startargument vortäuschen, weil das System den Falz-Bereich liefert. Es geht nur mit echter Haltung.
+
+Beim Ende-zu-Ende-Lauf (`Example/`, `screenshots run --size iphone-duo-tabletop`) zeigte sich zusätzlich:
+
+- `XCUIScreen.screens[1].screenshot()` liefert das Innendisplay in Tisch-Haltung **um 180° gedreht** und meldet trotzdem `imageOrientation == .up`. `XCUIDevice.shared.orientation` ist `unknown`. `app.windows.firstMatch.screenshot()` ist ebenso gedreht, `app.screenshot()` zeigt das dunkle Außendisplay. `xcrun simctl io <udid> screenshot --display=primary-1` und DeviceHub zeigen die App dagegen aufrecht.
+- Deshalb dreht `shot()` das Bild bei `SA2_POSE=tabletop` um 180°, solange XCTest `.up` meldet. Meldet ein späteres Xcode die Drehung als Ausrichtung, gilt wieder die allgemeine Regel (mit der Ausrichtung neu zeichnen). Sieht ein Tisch-Bild nach einem Xcode-Update kopfüber aus, ist das die Stelle (`ScreenshotTestCase.uprightPNG`).
+- Gegenproben: `--size iphone-duo-inner` in Tisch-Haltung scheitert mit „The iPhone Duo is not opened flat (it is in tabletop pose …)“; `iphone-duo-inner` und `iphone-duo-tabletop` zusammen ohne Terminal brechen vor der Aufnahme mit dem Hinweis ab, beide Größen nacheinander laufen zu lassen.
+
+Umsetzung: Größe `iphone-duo-tabletop` (Slot von `iphone-duo-inner`, gemeinsames Limit von 10 Bildern), Rahmenstil `tabletop3d` (Standard dort; Ansicht über `"tabletop": {"hingeAngle": 105, "yaw": -28, "pitch": 18}`), Haltungsprüfung in `shot()`, Pause zwischen zwei Haltungen in `screenshots run`.

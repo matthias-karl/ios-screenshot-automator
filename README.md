@@ -9,9 +9,10 @@ App Store screenshots from **one config file and one command**. Your UI tests on
 ## What you get
 
 - iPhone, iPad, iPhone Duo (outer and inner display) and Apple TV, in every language, light and dark (dark is not available on Apple TV).
-- Exact App Store pixel sizes, no alpha channel, at most 10 images per size, same shots in all languages (the tool checks and fails otherwise).
+- iPhone Duo in tabletop pose (half open on the table), drawn as a 3D device. The Duo's inner poses have to be set by hand in DeviceHub; see [platform notes](Docs/Reference.md#platform-notes).
+- Exact App Store pixel sizes, no alpha channel, at most 10 images per App Store slot, same shots in all languages (the tool checks and fails otherwise).
 - Status bar 9:41 with full battery and signal, deterministic launches, no screenshot scripts to copy into your apps.
-- Frames drawn from the simulator's own device data (stylized outline or bezel) or your own frame PNG. No Apple artwork is shipped.
+- Frames drawn from the simulator's own device data (stylized outline, bezel, or the 3D tabletop) or your own frame PNG. No Apple artwork is shipped.
 
 Mac and Apple Watch are **not verified yet**, see [issue #6](https://github.com/matthias-karl/ios-screenshot-automator/issues/6).
 

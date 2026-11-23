@@ -34,6 +34,7 @@ It writes `screenshots.json` and `MyAppUITests/Screenshots.swift`, and adds `scr
 - Make sure the test file is part of the UI-test target (folders added as synchronized groups pick it up automatically; otherwise add it to the target).
 - Add the Swift package product `ScreenshotAutomator` (from https://github.com/matthias-karl/ios-screenshot-automator, version 2.x) to the **UI-test target only**.
 - tvOS: add a second target entry by hand (`"platform": "tvOS"`, `"sizes": ["appletv"]`). Mac and Apple Watch are not verified yet (issue #6) — do not promise them.
+- iPhone Duo inner display: `iphone-duo-inner` (opened flat, needs `"landscape": ["iphone-duo-inner"]`) and `iphone-duo-tabletop` (half open on the table, drawn in 3D) need a human to set the pose in DeviceHub first. Add them only when the user asks, and tell them to set the pose before the run.
 
 Required sizes: an iPhone set needs `iphone-6.3`, an iPad set needs `ipad-13`, tvOS needs `appletv`.
 
@@ -74,6 +75,7 @@ Rules that keep runs stable:
 - Hard-to-reach states: add a launch argument to the app and pass it with `launch(extraArguments:)`.
 - Apple TV has no touch: `XCUIRemote.shared.press(.right)` / `.select`, or launch arguments.
 - Override `class var settleDelay` (default 0.5 s) only if a screen animates longer.
+- iPhone Duo tabletop: give the app a screen for the table (for example `ArrangementView { top } secondary: { bottom }.arrangementViewStyle(.split)`, iOS 27.1, splits at the fold) and shoot it in a method that starts with `try XCTSkipUnless(isTabletop)`; skip the other methods there with `try XCTSkipIf(isTabletop)`.
 
 App side: `ScreenshotTestCase` launches with `-UITEST -LOAD_MOCK_DATA -DISABLE_ANIMATIONS -SKIP_ONBOARDING`. The app should load deterministic sample data, skip onboarding and permission prompts, and turn animations off when it sees them.
 
@@ -85,7 +87,7 @@ App side: `ScreenshotTestCase` launches with `-UITEST -LOAD_MOCK_DATA -DISABLE_A
 }
 ```
 
-Every title needs every configured language, with exactly the configured codes (`de-DE`, not `de`). Ask the user for marketing copy rather than inventing it. Style: `"frame": "outline" | "bezel" | "image" | "none"`, `"background": {"gradient": [...], "angle": 135}` (0° = left→right, 90° = top→bottom).
+Every title needs every configured language, with exactly the configured codes (`de-DE`, not `de`). Ask the user for marketing copy rather than inventing it. Style: `"frame": "outline" | "bezel" | "image" | "none"`, `"background": {"gradient": [...], "angle": 135}` (0° = left→right, 90° = top→bottom). `iphone-duo-tabletop` is drawn as a 3D device (`tabletop3d`); `"tabletop": {"hingeAngle": 105, "yaw": -28, "pitch": 18}` changes the view.
 
 ## 5. Run
 
@@ -110,7 +112,8 @@ screenshots compose                                        # after changing titl
 | `No element with accessibilityIdentifier …` | Add the identifier in the app, or for tabs use the SF Symbol name. |
 | `has texts, but no test produced a shot named …` | A title without a matching `shot(...)`; fix the name. |
 | `all languages need the same shots` | One language run failed; fix that run. |
-| `The app is not running on display "primary-1"` | iPhone Duo inner display: a human must unfold the booted Duo simulator first, then run `--size iphone-duo-inner` (config needs `"landscape": ["iphone-duo-inner"]`). |
+| `The iPhone Duo is not opened flat` / `is not in tabletop pose` | A human must set the booted Duo's pose in DeviceHub (flat for `iphone-duo-inner`, preset "Tabletop" for `iphone-duo-tabletop`), then run that size with `--size`. Never shut the Duo down: the pose is lost. |
+| `This run needs the iPhone Duo in 2 poses` | Run `--size iphone-duo-inner` and `--size iphone-duo-tabletop` one after another, with the pose changed in between. |
 | `tvOS simulators cannot switch appearance` | Use `"appearances": ["light"]` for tvOS. |
 | `xcodebuild timed out, trying once more…` | Usually recovers. For very slow builds set `SCREENSHOTS_COMMAND_TIMEOUT` (seconds). |
 
