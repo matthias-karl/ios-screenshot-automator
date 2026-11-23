@@ -268,6 +268,19 @@ import Testing
         #expect(compose.failures.contains { $0.contains("99_Missing") })
     }
 
+    @Test func titleOfAShotOfAnotherSizeIsNoOrphanInAFilteredRun() throws {
+        // The tabletop size has a screen of its own; a run of only that size must not flag the other titles.
+        let project = try makeProject(sizes: ["iphone-6.3", "iphone-duo-tabletop"], languages: ["en-US"],
+                                      shotNames: ["01_Home", "05_Tabletop"])
+        var phone = RunFilter()
+        phone.sizes = ["iphone-6.3"]
+        #expect(try pipeline(project, shell: makeShell(shotNames: ["01_Home"])).run(filter: phone).failures.isEmpty)
+        var tabletop = RunFilter()
+        tabletop.sizes = ["iphone-duo-tabletop"]
+        let result = try pipeline(project, shell: makeShell(shotNames: ["05_Tabletop"])).run(filter: tabletop)
+        #expect(result.succeeded, "\(result.failures) \(result.issues)")
+    }
+
     // MARK: check
 
     @Test func checkNamesTheSizeWithoutInstalledSimulator() throws {

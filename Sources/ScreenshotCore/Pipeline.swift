@@ -302,9 +302,12 @@ public struct Pipeline: Sendable {
             }
         }
 
-        // 3. Titles must belong to shots that exist.
+        // 3. Titles must belong to shots that exist. Only a run over every size can tell: some shots exist
+        // for one size only (the tabletop screen), and a filtered run does not see the others.
         let produced = Set(rawByRun.values.flatMap { $0.map(\.name) })
-        if !produced.isEmpty { failures += orphanTitles(config: config, produced: produced) }
+        if !produced.isEmpty, filter.sizes == nil, filter.scheme == nil {
+            failures += orphanTitles(config: config, produced: produced)
+        }
 
         // 4. Compose.
         var frameImages: [String: CGImage] = [:]
