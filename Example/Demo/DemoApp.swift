@@ -3,6 +3,12 @@ import SwiftUI
 @main
 struct DemoApp: App {
     var body: some Scene {
-        WindowGroup { RootView() }
+        WindowGroup {
+            if LaunchOptions.screen == "tabletop" {
+                TabletopView()
+            } else {
+                RootView()
+            }
+        }
     }
 }

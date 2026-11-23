@@ -13,6 +13,7 @@
 		5CD554D38DE3B616E00C65CD /* Screenshots.swift in Sources */ = {isa = PBXBuildFile; fileRef = F95518FD41D6FFC3E08C53BC /* Screenshots.swift */; };
 		6904EEE123BF18A214F261F2 /* Mock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F72CB8AD5F91FF6DCDA5546 /* Mock.swift */; };
 		6D11B78D9FD8F6A0EA87CF7A /* Views.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62C00416D30A442D91DF4542 /* Views.swift */; };
+		860AAA6254DE4EFBEFB8C579 /* TabletopView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10D3CA46AB72A0C9A2B62AEF /* TabletopView.swift */; };
 		88A73B41EC5B5871BE7776A3 /* DemoApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 403665714F0F82EC4EB9AC11 /* DemoApp.swift */; };
 		974FFFF1FA3D133F0A7A4694 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 04F14D93AD9501DE783DBD93 /* Localizable.strings */; };
 		A911FC299D58A671336A325A /* ScreenshotAutomator in Frameworks */ = {isa = PBXBuildFile; productRef = BE6A72686D7570EB4C8EBFD0 /* ScreenshotAutomator */; };
@@ -39,6 +40,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		10D3CA46AB72A0C9A2B62AEF /* TabletopView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabletopView.swift; sourceTree = "<group>"; };
 		2570B1F184BFAA9E17CA5741 /* DemoTVApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoTVApp.swift; sourceTree = "<group>"; };
 		37633B98679C1CA14C1838BA /* Screenshots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Screenshots.swift; sourceTree = "<group>"; };
 		403665714F0F82EC4EB9AC11 /* DemoApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoApp.swift; sourceTree = "<group>"; };
@@ -139,6 +141,7 @@
 			isa = PBXGroup;
 			children = (
 				403665714F0F82EC4EB9AC11 /* DemoApp.swift */,
+				10D3CA46AB72A0C9A2B62AEF /* TabletopView.swift */,
 			);
 			path = Demo;
 			sourceTree = "<group>";
@@ -324,6 +327,7 @@
 			files = (
 				88A73B41EC5B5871BE7776A3 /* DemoApp.swift in Sources */,
 				6904EEE123BF18A214F261F2 /* Mock.swift in Sources */,
+				860AAA6254DE4EFBEFB8C579 /* TabletopView.swift in Sources */,
 				DD20FF0F6313C5685D35B358 /* Views.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
