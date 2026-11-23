@@ -1,6 +1,7 @@
 import Foundation
+import ScreenshotProtocol
 
-/// One App Store screenshot size (a "slot" in App Store Connect).
+/// One App Store screenshot size. Usually its own slot in App Store Connect; `slot` says otherwise.
 public struct StoreSize: Equatable, Sendable {
     public var id: String
     public var platform: Platform
@@ -11,6 +12,12 @@ public struct StoreSize: Equatable, Sendable {
     public var family: Family
     /// Whether this size must be delivered when any size of its family is.
     public var requiredWithinFamily: Bool
+    /// The App Store Connect slot the images go into (the limit of 10 counts per slot). Usually `id`.
+    public var slot: String
+    /// Only the portrait pixel sizes are valid (no landscape variant).
+    public var portraitOnly: Bool
+    /// A foldable pose a human has to set before the capture (`nil`: none).
+    public var pose: ShotProtocol.Pose?
 
     public enum Family: String, CaseIterable, Sendable {
         case iPhone, iPad, appleTV, mac, watch
@@ -18,7 +25,8 @@ public struct StoreSize: Equatable, Sendable {
 
     public init(
         id: String, platform: Platform, label: String, pixelSizes: [PixelSize],
-        family: Family, requiredWithinFamily: Bool
+        family: Family, requiredWithinFamily: Bool, slot: String? = nil, portraitOnly: Bool = false,
+        pose: ShotProtocol.Pose? = nil
     ) {
         self.id = id
         self.platform = platform
@@ -26,6 +34,14 @@ public struct StoreSize: Equatable, Sendable {
         self.pixelSizes = pixelSizes
         self.family = family
         self.requiredWithinFamily = requiredWithinFamily
+        self.slot = slot ?? id
+        self.portraitOnly = portraitOnly
+        self.pose = pose
+    }
+
+    /// Pixel sizes a final image of this size may have.
+    public var acceptedPixelSizes: [PixelSize] {
+        portraitOnly ? pixelSizes : pixelSizes.flatMap { [$0, $0.swapped] }
     }
 }
 
@@ -49,7 +65,11 @@ public enum StoreSizes {
         StoreSize(id: "iphone-duo-outer", platform: .iOS, label: "iPhone Duo (outer display)",
                   pixelSizes: [px(1398, 2034)], family: .iPhone, requiredWithinFamily: false),
         StoreSize(id: "iphone-duo-inner", platform: .iOS, label: "iPhone Duo (inner display)",
-                  pixelSizes: [px(2007, 2853)], family: .iPhone, requiredWithinFamily: false),
+                  pixelSizes: [px(2007, 2853)], family: .iPhone, requiredWithinFamily: false, pose: .flat),
+        // Not an App Store slot of its own: the inner display half open on the table, shown in 3D.
+        StoreSize(id: "iphone-duo-tabletop", platform: .iOS, label: "iPhone Duo (inner display, tabletop)",
+                  pixelSizes: [px(2007, 2853)], family: .iPhone, requiredWithinFamily: false,
+                  slot: "iphone-duo-inner", portraitOnly: true, pose: .tabletop),
         StoreSize(id: "ipad-13", platform: .iOS, label: "iPad 13\"",
                   pixelSizes: [px(2064, 2752), px(2048, 2732)], family: .iPad, requiredWithinFamily: true),
         StoreSize(id: "ipad-11", platform: .iOS, label: "iPad 11\"",

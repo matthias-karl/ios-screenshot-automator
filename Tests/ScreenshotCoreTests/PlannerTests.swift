@@ -81,6 +81,17 @@ import Testing
         #expect(runs[1].display?.name == "primary-1")
     }
 
+    @Test func tabletopUsesTheInnerDisplayInPortrait() throws {
+        let runs = try plan(Self.config(sizes: ["iphone-duo-inner", "iphone-duo-tabletop"], languages: ["en-US"],
+                                        landscape: ["iphone-duo-inner"]))
+        #expect(runs.count == 2)
+        #expect(runs[1].size.id == "iphone-duo-tabletop")
+        #expect(runs[1].simulator == runs[0].simulator)
+        #expect(runs[1].display?.name == "primary-1")
+        #expect(!runs[1].landscape)
+        #expect(!runs[1].hasDynamicIsland)
+    }
+
     @Test func foldableGetsNoDrawnIsland() throws {
         // The island position of a two-display device is unknown, so none is drawn for it.
         let runs = try plan(Self.config(sizes: ["iphone-duo-outer", "iphone-6.3"], languages: ["en-US"]))

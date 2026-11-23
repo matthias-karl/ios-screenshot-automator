@@ -55,6 +55,40 @@ import Testing
         #expect(Validator.checkSet(config: config(sizes: sizes)).isEmpty)
     }
 
+    @Test func tabletopNeedsNoOtherSizeAndAddsNoWarning() {
+        let sizes = ["iphone-6.3", "iphone-duo-outer", "iphone-duo-inner", "iphone-duo-tabletop", "ipad-13"]
+        #expect(Validator.checkSet(config: config(sizes: sizes)).isEmpty)
+    }
+
+    @Test func tabletopSharesTheLimitOfTenWithTheInnerDisplay() throws {
+        let dir = try tempDir()
+        let inner = PixelSize(width: 2853, height: 2007), tabletop = PixelSize(width: 2007, height: 2853)
+        for i in 1...6 { try write(dir, language: "en-US", name: "iphone-duo-inner_0\(i)_Shot.png", size: inner) }
+        for i in 1...5 { try write(dir, language: "en-US", name: "iphone-duo-tabletop_0\(i)_Shot.png", size: tabletop) }
+        let found = errors(Validator.checkOutput(
+            finalDir: dir, config: config(sizes: ["iphone-duo-inner", "iphone-duo-tabletop"], languages: ["en-US"])))
+        #expect(found.count == 1)
+        #expect(found.first?.message.contains("11 images") == true)
+        #expect(found.first?.message.contains("iphone-duo-inner + iphone-duo-tabletop") == true)
+    }
+
+    @Test func tabletopAndInnerWithinTheSharedLimitAreFine() throws {
+        let dir = try tempDir()
+        let inner = PixelSize(width: 2853, height: 2007), tabletop = PixelSize(width: 2007, height: 2853)
+        for i in 1...5 { try write(dir, language: "en-US", name: "iphone-duo-inner_0\(i)_Shot.png", size: inner) }
+        for i in 1...5 { try write(dir, language: "en-US", name: "iphone-duo-tabletop_0\(i)_Shot.png", size: tabletop) }
+        #expect(Validator.checkOutput(
+            finalDir: dir, config: config(sizes: ["iphone-duo-inner", "iphone-duo-tabletop"], languages: ["en-US"])).isEmpty)
+    }
+
+    @Test func tabletopImagesMustBePortrait() throws {
+        let dir = try tempDir()
+        try write(dir, language: "en-US", name: "iphone-duo-tabletop_01_Table.png", size: PixelSize(width: 2853, height: 2007))
+        let found = errors(Validator.checkOutput(finalDir: dir, config: config(sizes: ["iphone-duo-tabletop"], languages: ["en-US"])))
+        #expect(found.count == 1)
+        #expect(found.first?.message.contains("expected 2007×2853)") == true)
+    }
+
     @Test func twoWatchSizesAreAnError() {
         let found = errors(Validator.checkSet(config: config(sizes: ["watch-ultra", "watch-series"], platform: .watchOS)))
         #expect(found.count == 1)

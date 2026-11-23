@@ -23,6 +23,13 @@ import Testing
         #expect(ShotProtocol.parse(attachmentName: "Screenshot_1") == nil)
     }
 
+    @Test func poseTravelsAsEnvironmentValue() {
+        #expect(ShotProtocol.Env.pose == "SA2_POSE")
+        #expect(ShotProtocol.Pose(rawValue: "tabletop") == .tabletop)
+        #expect(ShotProtocol.Pose(rawValue: "flat") == .flat)
+        #expect(ShotProtocol.Pose(rawValue: "") == nil)
+    }
+
     @Test func validatesShotNames() {
         #expect(ShotProtocol.isValidShotName("01_Home-dark"))
         #expect(!ShotProtocol.isValidShotName("a b"))

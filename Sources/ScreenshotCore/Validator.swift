@@ -104,15 +104,22 @@ public enum Validator {
         var configured: [String] = []
         for id in config.targets.flatMap(\.sizes) where !configured.contains(id) { configured.append(id) }
 
-        // 1–10 images per size and language.
+        // At least one image per size and language; at most 10 per App Store slot (the tabletop images
+        // go into the slot of the inner display, so both count together).
+        var slots: [(slot: String, sizes: [String])] = []
+        for id in configured {
+            let slot = StoreSizes.size(id: id)?.slot ?? id
+            if let index = slots.firstIndex(where: { $0.slot == slot }) { slots[index].sizes.append(id) } else { slots.append((slot, [id])) }
+        }
         for language in config.languages where fm.fileExists(atPath: finalDir.appendingPathComponent(language).path) {
-            for id in configured {
-                let count = entries.filter { $0.language == language && $0.sizeID == id }.count
-                if count == 0 {
-                    issues.append(ValidationIssue(severity: .error, message: "No images for size \(id) in \(language)."))
-                } else if count > 10 {
-                    issues.append(ValidationIssue(severity: .error, message: "\(count) images for size \(id) in \(language); App Store Connect accepts at most 10."))
-                }
+            for id in configured where !entries.contains(where: { $0.language == language && $0.sizeID == id }) {
+                issues.append(ValidationIssue(severity: .error, message: "No images for size \(id) in \(language)."))
+            }
+            for (slot, sizes) in slots {
+                let count = entries.filter { $0.language == language && sizes.contains($0.sizeID) }.count
+                guard count > 10 else { continue }
+                let what = sizes.count == 1 ? "size \(slot)" : "App Store slot \(slot) (\(sizes.joined(separator: " + ")))"
+                issues.append(ValidationIssue(severity: .error, message: "\(count) images for \(what) in \(language); App Store Connect accepts at most 10."))
             }
         }
 
@@ -145,7 +152,7 @@ public enum Validator {
         }
         var issues: [ValidationIssue] = []
         let actual = PixelSize(width: width, height: height)
-        let allowed = size.family == .mac ? [macCanvas] : size.pixelSizes.flatMap { [$0, $0.swapped] }
+        let allowed = size.family == .mac ? [macCanvas] : size.acceptedPixelSizes
         if !allowed.contains(actual) {
             let expected = allowed.map { "\($0.width)×\($0.height)" }.joined(separator: " or ")
             issues.append(ValidationIssue(

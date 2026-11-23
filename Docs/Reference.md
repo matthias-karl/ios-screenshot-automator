@@ -117,6 +117,7 @@ The only hand-maintained table is `Sources/ScreenshotCore/StoreSizes.swift`. Ver
 | `iphone-6.9` | iOS | no | 1320×2868, 1290×2796, 1260×2736 |
 | `iphone-duo-outer` | iOS | no | 1398×2034 |
 | `iphone-duo-inner` | iOS | no | 2007×2853 |
+| `iphone-duo-tabletop` | iOS | no | 2007×2853, portrait only; same App Store slot as `iphone-duo-inner` (at most 10 images for both together) |
 | `ipad-13` | iOS | yes | 2064×2752, 2048×2732 |
 | `ipad-11` | iOS | no | 1668×2420, 1668×2388, 1640×2360, 1488×2266, 1512×2316 |
 | `appletv` | tvOS | yes | 1080×1920, 2160×3840 (images are 1920×1080 or 3840×2160) |

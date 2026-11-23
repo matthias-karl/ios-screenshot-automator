@@ -77,6 +77,14 @@ import Testing
 
     // MARK: Validation (one issue, exact path)
 
+    @Test func tabletopIsNeverLandscape() throws {
+        let found = try issues { config in
+            config.targets[0].sizes.append("iphone-duo-tabletop")
+            config.targets[0].landscape = ["iphone-duo-tabletop"]
+        }
+        #expect(found.map(\.path) == ["targets[0].landscape"])
+    }
+
     @Test func rejectsWrongVersion() throws {
         #expect(try issues { $0.version = 1 }.map(\.path) == ["version"])
     }

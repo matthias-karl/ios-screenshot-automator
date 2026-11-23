@@ -70,13 +70,16 @@ final class ScriptedPrompt: Prompting, @unchecked Sendable {
         let selected = Set(try #require(scripted.preselections.first).map { options[$0] })
         func chosen(_ id: String) -> Bool { selected.contains { $0.contains(id) } }
         #expect(chosen("iphone-6.3") && chosen("iphone-6.9") && chosen("iphone-duo-outer"))
+        // Installed, but a human has to unfold the Duo first.
+        #expect(options.contains { $0.contains("iphone-duo-tabletop") })
+        #expect(!chosen("iphone-duo-inner") && !chosen("iphone-duo-tabletop"))
         #expect(chosen("ipad-13"))             // required, even though no simulator is installed
         #expect(chosen("ipad-11"))             // installed
         #expect(!options.contains { $0.contains("appletv") || $0.contains("mac") || $0.contains("watch") })
     }
 
     @Test func chosenSizesEndUpInTheTarget() {
-        let scripted = prompt(sizes: [0, 4])
+        let scripted = prompt(sizes: [0, 5])
         let result = InitWizard.run(info: info, catalog: catalog(), prompt: scripted)
         #expect(result.config.targets[0].sizes == ["iphone-6.3", "ipad-13"])
     }

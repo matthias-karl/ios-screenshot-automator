@@ -138,12 +138,14 @@ public struct Runner: Sendable {
         // `-collect-test-diagnostics never`: xcodebuild otherwise runs `simctl diagnose` after the tests, which can hang for good.
         arguments += ["-parallel-testing-enabled", "NO", "-collect-test-diagnostics", "never", "-resultBundlePath", resultBundle.path]
 
-        let environment = [
+        var environment = [
             "TEST_RUNNER_SA2_DISPLAY": run.display?.name ?? "primary",
             // Only the primary display is rotated: the opened iPhone Duo already shows its inner display in landscape.
             "TEST_RUNNER_SA2_LANDSCAPE": run.landscape && (run.display?.name ?? "primary") == "primary" ? "1" : "0",
             "TEST_RUNNER_SA2_APPEARANCE": run.appearance.rawValue,
         ]
+        // Lets `shot()` refuse a capture in the wrong pose instead of producing a wrong image.
+        if let pose = run.size.pose { environment["TEST_RUNNER_SA2_POSE"] = pose.rawValue }
         var result = try shell.run("xcodebuild", arguments, environment: environment)
         if result.exitCode == Self.timeoutExitCode {
             // xcodebuild sometimes hangs after the tests finished; one more attempt starts clean.

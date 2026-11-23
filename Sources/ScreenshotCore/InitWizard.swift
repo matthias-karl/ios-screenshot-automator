@@ -47,10 +47,12 @@ public enum InitWizard {
         let uiTarget = nonEmpty(prompt.ask(Question.uiTestTarget, default: uiDefault)) ?? uiDefault
 
         // 2. Sizes: required ones plus every size with an installed simulator (iOS sizes; other platforms are separate targets).
+        // Sizes that need a human to fold the device first (iPhone Duo inner, tabletop) are offered, but not preselected.
         let sizes = StoreSizes.all.filter { $0.platform == .iOS }
         let options = sizes.map { "\($0.id) — \($0.label)\($0.requiredWithinFamily ? " (required)" : "")" }
         var preselected = Set<Int>()
-        for (index, size) in sizes.enumerated() where size.requiredWithinFamily || ((try? Planner.pick(size: size, catalog: catalog)) ?? nil) != nil {
+        for (index, size) in sizes.enumerated()
+        where size.requiredWithinFamily || (size.pose == nil && ((try? Planner.pick(size: size, catalog: catalog)) ?? nil) != nil) {
             preselected.insert(index)
         }
         let chosen = prompt.choose(Question.sizes, options: options, preselected: preselected)

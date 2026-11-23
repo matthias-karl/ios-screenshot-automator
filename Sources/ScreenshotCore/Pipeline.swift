@@ -333,11 +333,14 @@ public struct Pipeline: Sendable {
     /// `nil` if the raw image has a size this run may produce.
     static func rawSizeProblem(_ actual: PixelSize, run: CaptureRun) -> String? {
         if run.size.platform == .macOS { return nil }   // window screenshots have any size
-        var allowed = run.size.pixelSizes.flatMap { [$0, $0.swapped] }
-        if let display = run.display?.pixelSize { allowed += [display, display.swapped] }
+        var allowed = run.size.acceptedPixelSizes
+        if let display = run.display?.pixelSize { allowed += run.size.portraitOnly ? [display] : [display, display.swapped] }
         // `XCUIScreen` derives pixels from fractional point sizes and may be one pixel short (iPhone Duo inner: 2852×2006).
         let tolerance = 1
         guard !allowed.contains(where: { abs($0.width - actual.width) <= tolerance && abs($0.height - actual.height) <= tolerance }) else { return nil }
+        if run.size.pose == .tabletop {
+            return "not a valid size for \(run.size.id): a tabletop shot is portrait. Was the iPhone Duo in tabletop pose?"
+        }
         return "not a valid size for \(run.size.id). Is the wrong simulator booted?"
     }
 

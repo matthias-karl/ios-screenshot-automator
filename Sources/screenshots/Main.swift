@@ -154,7 +154,7 @@ struct Init: ParsableCommand {
     @Option(name: .customLong("ui-tests"), help: "UI-test target that gets Screenshots.swift.")
     var uiTests: String?
 
-    @Option(name: .customLong("size"), help: "iOS size ID (repeatable; default: required sizes plus every installed one).")
+    @Option(name: .customLong("size"), help: "iOS size ID (repeatable; default: required sizes plus every installed one that needs no folding by hand).")
     var sizes: [String] = []
 
     @Option(name: .customLong("language"), help: "App Store language code (repeatable; default en-US).")

@@ -6,6 +6,30 @@ import Testing
         #expect(StoreSizes.size(id: "iphone-duo-outer")?.pixelSizes == [PixelSize(width: 1398, height: 2034)])
     }
 
+    @Test func duoTabletopIsThePortraitInnerDisplay() throws {
+        let size = try #require(StoreSizes.size(id: "iphone-duo-tabletop"))
+        #expect(size.platform == .iOS)
+        #expect(size.family == .iPhone)
+        #expect(size.pixelSizes == [PixelSize(width: 2007, height: 2853)])
+        #expect(!size.requiredWithinFamily)
+        #expect(size.slot == "iphone-duo-inner")
+        #expect(size.portraitOnly)
+        #expect(size.pose == .tabletop)
+    }
+
+    @Test func onlyTheTabletopSharesAnotherSlot() {
+        for size in StoreSizes.all where size.id != "iphone-duo-tabletop" {
+            #expect(size.slot == size.id, "\(size.id)")
+            #expect(!size.portraitOnly, "\(size.id)")
+        }
+    }
+
+    @Test func duoPosesNeedAHumanInDeviceHub() {
+        #expect(StoreSizes.size(id: "iphone-duo-inner")?.pose == .flat)
+        #expect(StoreSizes.size(id: "iphone-duo-outer")?.pose == nil)
+        #expect(StoreSizes.size(id: "iphone-6.3")?.pose == nil)
+    }
+
     @Test func iphone63IsRequiredWithinFamily() {
         #expect(StoreSizes.size(id: "iphone-6.3")?.requiredWithinFamily == true)
         #expect(StoreSizes.size(id: "iphone-6.9")?.requiredWithinFamily == false)

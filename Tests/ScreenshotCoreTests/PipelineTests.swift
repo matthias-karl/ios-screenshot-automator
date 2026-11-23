@@ -154,6 +154,20 @@ import Testing
         #expect(try pixelSize(project.final.appendingPathComponent("en-US/iphone-duo-inner_01_Home.png")) == PixelSize(width: 2853, height: 2007))
     }
 
+    @Test func tabletopRawImageMustBePortrait() throws {
+        let size = try #require(StoreSizes.size(id: "iphone-duo-tabletop"))
+        let inner = DisplaySpec(name: "primary-1", pixelSize: PixelSize(width: 2007, height: 2853), scale: 3, cornerRadii: .zero)
+        let run = CaptureRun(
+            target: .init(platform: .iOS, scheme: "Demo", tests: "DemoUITests/Screenshots", sizes: [size.id]),
+            size: size, simulator: nil, display: inner, deviceTypeName: "iPhone Duo", hasDynamicIsland: false,
+            language: "en-US", appearance: .light, landscape: false)
+        // Opened flat instead of tabletop: the inner display shows landscape.
+        let problem = try #require(Pipeline.rawSizeProblem(PixelSize(width: 2852, height: 2006), run: run))
+        #expect(problem.contains("tabletop"))
+        #expect(Pipeline.rawSizeProblem(PixelSize(width: 2006, height: 2852), run: run) == nil)
+        #expect(Pipeline.canvas(for: run, config: Config(targets: [run.target], languages: ["en-US"])) == PixelSize(width: 2007, height: 2853))
+    }
+
     // MARK: compose
 
     @Test func composeRemovesFinalImagesWhoseRawImageIsGone() throws {

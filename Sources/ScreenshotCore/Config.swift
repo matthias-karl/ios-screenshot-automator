@@ -272,6 +272,10 @@ public struct Config: Codable, Equatable, Sendable {
             if !stray.isEmpty {
                 add("\(base).landscape", "\(stray.joined(separator: ", ")) not listed in \"sizes\"")
             }
+            let portrait = target.landscape.filter { StoreSizes.size(id: $0)?.portraitOnly == true }
+            if !portrait.isEmpty {
+                add("\(base).landscape", "\(portrait.joined(separator: ", ")) is always portrait")
+            }
         }
 
         checkStyle(style, path: "style", add: add)

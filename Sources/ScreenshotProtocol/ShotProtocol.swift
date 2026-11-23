@@ -15,6 +15,16 @@ public enum ShotProtocol {
         public static let display = "SA2_DISPLAY"
         public static let landscape = "SA2_LANDSCAPE"
         public static let appearance = "SA2_APPEARANCE"
+        /// The pose a foldable must be in (`Pose`); absent for every other size.
+        public static let pose = "SA2_POSE"
+    }
+
+    /// iPhone Duo poses that only a human can set (in DeviceHub). `shot()` refuses to capture in another pose.
+    public enum Pose: String, Sendable {
+        /// Opened flat: the inner display shows the app in landscape.
+        case flat
+        /// Half open, standing on the table: the inner display shows the app in portrait, the fold runs across it.
+        case tabletop
     }
 
     public enum Parsed: Equatable, Sendable {

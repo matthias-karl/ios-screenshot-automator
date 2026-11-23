@@ -116,6 +116,18 @@ import Testing
         #expect(env.fake.environments[index]["TEST_RUNNER_SA2_DISPLAY"] == "primary-1")
     }
 
+    @Test func duoPoseIsPassedToTheTests() throws {
+        let cases: [(size: String, display: String, pose: String?)] = [
+            ("iphone-duo-tabletop", "primary-1", "tabletop"), ("iphone-duo-inner", "primary-1", "flat"), ("iphone-6.3", "primary", nil),
+        ]
+        for (size, display, pose) in cases {
+            let (env, target) = try makeEnv()
+            _ = try env.runner.capture(run(target, sizeID: size, booted: true, displayName: display))
+            let index = try #require(env.fake.calls.firstIndex { $0.starts(with: ["xcodebuild", "test-without-building"]) })
+            #expect(env.fake.environments[index]["TEST_RUNNER_SA2_POSE"] == pose, "\(size)")
+        }
+    }
+
     @Test func alreadyBootedSimulatorIsNeitherBootedNorShutDown() throws {
         let (env, target) = try makeEnv()
         _ = try env.runner.capture(run(target, booted: true))
