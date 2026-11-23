@@ -77,6 +77,50 @@ import Testing
 
     // MARK: Validation (one issue, exact path)
 
+    @Test func tabletopDefaultsToTheThreeDimensionalFrame() throws {
+        var config = try fixture()
+        config.style.frame = .bezel
+        let tabletop = config.style(forSize: "iphone-duo-tabletop")
+        #expect(tabletop.frame == .tabletop3d)
+        #expect(tabletop.background == config.style.background)
+        // An explicit size style wins.
+        var flat = config.style
+        flat.frame = .outline
+        config.sizeStyles["iphone-duo-tabletop"] = flat
+        #expect(config.style(forSize: "iphone-duo-tabletop").frame == .outline)
+    }
+
+    @Test func tabletopParametersHaveDefaults() throws {
+        let json = #"{"version": 2, "project": "A.xcodeproj", "languages": ["en-US"],"#
+            + #""targets": [{"platform": "iOS", "scheme": "A", "tests": "T/S", "sizes": ["iphone-duo-tabletop"]}],"#
+            + #""style": {"tabletop": {"yaw": 30}}}"#
+        let config = try JSONDecoder().decode(Config.self, from: Data(json.utf8))
+        #expect(config.style.tabletop == Config.Tabletop(hingeAngle: 105, yaw: 30, pitch: 18))
+        #expect(Config.Tabletop() == Config.Tabletop(hingeAngle: 105, yaw: -28, pitch: 18))
+        #expect(try fixture().style.tabletop == nil)
+    }
+
+    @Test func tabletopFrameOnlyForTheTabletopSize() throws {
+        #expect(try issues { $0.style.frame = .tabletop3d }.map(\.path) == ["style.frame"])
+        #expect(try issues { config in
+            var style = config.style
+            style.frame = .tabletop3d
+            config.sizeStyles["iphone-6.3"] = style
+        }.map(\.path) == ["sizeStyles.iphone-6.3.frame"])
+        #expect(try issues { config in
+            var style = config.style
+            style.frame = .tabletop3d
+            config.sizeStyles["iphone-duo-tabletop"] = style
+        }.isEmpty)
+    }
+
+    @Test func tabletopParametersMustBePlausible() throws {
+        #expect(try issues { $0.style.tabletop = Config.Tabletop(hingeAngle: 200, yaw: -28, pitch: 18) }.map(\.path) == ["style.tabletop.hingeAngle"])
+        #expect(try issues { $0.style.tabletop = Config.Tabletop(hingeAngle: 105, yaw: 90, pitch: 18) }.map(\.path) == ["style.tabletop.yaw"])
+        #expect(try issues { $0.style.tabletop = Config.Tabletop(hingeAngle: 105, yaw: -28, pitch: 0) }.map(\.path) == ["style.tabletop.pitch"])
+        #expect(try issues { $0.style.tabletop = Config.Tabletop(hingeAngle: 120, yaw: 40, pitch: 30) }.isEmpty)
+    }
+
     @Test func tabletopIsNeverLandscape() throws {
         let found = try issues { config in
             config.targets[0].sizes.append("iphone-duo-tabletop")

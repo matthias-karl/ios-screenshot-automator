@@ -78,6 +78,10 @@ final class ScriptedPrompt: Prompting, @unchecked Sendable {
         #expect(!options.contains { $0.contains("appletv") || $0.contains("mac") || $0.contains("watch") })
     }
 
+    @Test func tabletopFrameIsNoChoiceForAllSizes() {
+        #expect(PresetAnswers(frame: "tabletop3d").problems == ["frame must be one of outline, bezel, image, none"])
+    }
+
     @Test func chosenSizesEndUpInTheTarget() {
         let scripted = prompt(sizes: [0, 5])
         let result = InitWizard.run(info: info, catalog: catalog(), prompt: scripted)

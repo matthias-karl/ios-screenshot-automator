@@ -35,6 +35,7 @@ public enum ComposeError: Error, Equatable, CustomStringConvertible {
     case frameAspectMismatch(expected: Double, actual: Double)
     case fontUnreadable(String)
     case missingFrameImage
+    case tabletopNeedsPortrait(PixelSize)
 
     public var description: String {
         switch self {
@@ -43,6 +44,8 @@ public enum ComposeError: Error, Equatable, CustomStringConvertible {
             return String(format: "The screen area of the frame image has aspect ratio %.3f, but the screenshot has %.3f.", actual, expected)
         case .fontUnreadable(let path): return "Cannot load the font at \(path)"
         case .missingFrameImage: return "Frame \"image\" needs a frame image, but none was loaded."
+        case .tabletopNeedsPortrait(let size):
+            return "Frame \"tabletop3d\" needs a portrait screenshot of the iPhone Duo in tabletop pose, but this one is \(size.width)×\(size.height)."
         }
     }
 }
@@ -87,7 +90,12 @@ public enum Composer {
                 canvasHeight: Double(height), fontPath: caption.font)
         }
 
-        if frame == .image && r.platform != .macOS {
+        if frame == .tabletop3d && r.platform != .macOS {
+            try Tabletop3D.draw(
+                screenshot: r.screenshot, display: r.display, params: style.tabletop ?? Config.Tabletop(),
+                area: Tabletop3D.area(canvas: r.canvas, caption: captionRect), canvas: r.canvas,
+                frameColor: frameColor, context: context)
+        } else if frame == .image && r.platform != .macOS {
             guard let frameImage = r.frameImage else { throw ComposeError.missingFrameImage }
             let hole = try FrameImage.screenRect(in: frameImage)
             let expected = Double(screenshotSize.width) / Double(screenshotSize.height)
@@ -125,7 +133,7 @@ public enum Composer {
                     context.setLineWidth(line)
                     context.addPath(roundedPath(cgRect.insetBy(dx: line / 2, dy: line / 2), radii.expanded(by: -line / 2)))
                     context.strokePath()
-                case .none:
+                case .none, .tabletop3d:   // tabletop3d is drawn above; only macOS forces `.none`
                     drawScreenshot(r.screenshot, in: cgRect, radii: radii, context: context)
                 }
                 if r.hasDynamicIsland, r.display?.name == "primary", !screenshotSize.isLandscape, frame == .outline || frame == .bezel {

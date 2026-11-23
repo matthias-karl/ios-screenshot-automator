@@ -66,7 +66,7 @@ public enum InitWizard {
         var frame = Config.Frame.outline
         for _ in 0..<3 {
             let answer = prompt.ask(Question.frame, default: "outline").trimmingCharacters(in: .whitespaces)
-            if let parsed = Config.Frame(rawValue: answer.isEmpty ? "outline" : answer) { frame = parsed; break }
+            if let parsed = Config.Frame(rawValue: answer.isEmpty ? "outline" : answer), Config.Frame.forAllSizes.contains(parsed) { frame = parsed; break }
         }
         var frameImage: String?
         if frame == .image { frameImage = nonEmpty(prompt.ask(Question.frameImage, default: nil)) }
@@ -216,7 +216,7 @@ public struct PresetAnswers: Prompting {
             }
         }
         if let frame {
-            if Config.Frame(rawValue: frame) == nil {
+            if !Config.Frame.forAllSizes.contains(where: { $0.rawValue == frame }) {
                 found.append("frame must be one of outline, bezel, image, none")
             } else if frame == "image", (frameImage ?? "").isEmpty {
                 found.append("frame image needs --frame-image <path>")

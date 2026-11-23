@@ -82,6 +82,8 @@ public struct Config: Codable, Equatable, Sendable {
         public var frameColor: String
         public var frameImage: String?
         public var caption: Caption?
+        /// View of the `tabletop3d` frame; `nil` uses `Tabletop()`.
+        public var tabletop: Tabletop?
 
         public static let defaultBackground = Background.gradient(["#2B2B2F", "#5A5A63"], angle: 135)
 
@@ -90,16 +92,18 @@ public struct Config: Codable, Equatable, Sendable {
             frame: Frame = .outline,
             frameColor: String = "#000000",
             frameImage: String? = nil,
-            caption: Caption? = Caption()
+            caption: Caption? = Caption(),
+            tabletop: Tabletop? = nil
         ) {
             self.background = background
             self.frame = frame
             self.frameColor = frameColor
             self.frameImage = frameImage
             self.caption = caption
+            self.tabletop = tabletop
         }
 
-        enum CodingKeys: String, CodingKey { case background, frame, frameColor, frameImage, caption }
+        enum CodingKeys: String, CodingKey { case background, frame, frameColor, frameImage, caption, tabletop }
 
         public init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -113,6 +117,7 @@ public struct Config: Codable, Equatable, Sendable {
             } else {
                 caption = Caption()
             }
+            tabletop = try c.decodeIfPresent(Tabletop.self, forKey: .tabletop)
         }
 
         public func encode(to encoder: Encoder) throws {
@@ -122,11 +127,47 @@ public struct Config: Codable, Equatable, Sendable {
             try c.encode(frameColor, forKey: .frameColor)
             try c.encodeIfPresent(frameImage, forKey: .frameImage)
             if let caption { try c.encode(caption, forKey: .caption) } else { try c.encodeNil(forKey: .caption) }
+            try c.encodeIfPresent(tabletop, forKey: .tabletop)
         }
     }
 
     public enum Frame: String, Codable, Sendable {
         case outline, bezel, image, none
+        /// The iPhone Duo half open on the table in 3D; only for `iphone-duo-tabletop`, where it is the default.
+        case tabletop3d
+
+        /// The styles that work for every size (`tabletop3d` needs the tabletop pose).
+        public static let forAllSizes: [Frame] = [.outline, .bezel, .image, .none]
+    }
+
+    /// Camera and hinge of the `tabletop3d` frame, in degrees. The defaults are the approved look.
+    public struct Tabletop: Codable, Equatable, Sendable {
+        /// Angle between the two halves (180 = flat).
+        public var hingeAngle: Double
+        /// Turn around the vertical axis; negative shows the device from the right, positive from the left.
+        public var yaw: Double
+        /// How far the camera looks down onto the table.
+        public var pitch: Double
+
+        public static let hingeAngleRange = 60.0...170.0
+        public static let yawRange = -60.0...60.0
+        public static let pitchRange = 5.0...60.0
+
+        public init(hingeAngle: Double = 105, yaw: Double = -28, pitch: Double = 18) {
+            self.hingeAngle = hingeAngle
+            self.yaw = yaw
+            self.pitch = pitch
+        }
+
+        enum CodingKeys: String, CodingKey { case hingeAngle, yaw, pitch }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            let defaults = Tabletop()
+            hingeAngle = try c.decodeIfPresent(Double.self, forKey: .hingeAngle) ?? defaults.hingeAngle
+            yaw = try c.decodeIfPresent(Double.self, forKey: .yaw) ?? defaults.yaw
+            pitch = try c.decodeIfPresent(Double.self, forKey: .pitch) ?? defaults.pitch
+        }
     }
 
     /// JSON: `{"color": "#fff"}` or `{"gradient": ["#000", "#fff"], "angle": 135}`.
@@ -240,8 +281,12 @@ public struct Config: Codable, Equatable, Sendable {
         return config
     }
 
+    /// The style of one size: its `sizeStyles` entry, else `style`. The tabletop size defaults to the 3D frame.
     public func style(forSize id: String) -> Style {
-        sizeStyles[id] ?? style
+        if let own = sizeStyles[id] { return own }
+        var result = style
+        if StoreSizes.size(id: id)?.pose == .tabletop { result.frame = .tabletop3d }
+        return result
     }
 
     // MARK: Validation
@@ -279,8 +324,14 @@ public struct Config: Codable, Equatable, Sendable {
         }
 
         checkStyle(style, path: "style", add: add)
+        if style.frame == .tabletop3d {
+            add("style.frame", "\"tabletop3d\" only works for iphone-duo-tabletop, where it is the default")
+        }
         for id in sizeStyles.keys.sorted() {
             checkStyle(sizeStyles[id]!, path: "sizeStyles.\(id)", add: add)
+            if sizeStyles[id]!.frame == .tabletop3d, StoreSizes.size(id: id)?.pose != .tabletop {
+                add("sizeStyles.\(id).frame", "\"tabletop3d\" only works for iphone-duo-tabletop")
+            }
         }
 
         for name in shots.keys.sorted() {
@@ -313,6 +364,16 @@ public struct Config: Codable, Equatable, Sendable {
         }
         if let caption = style.caption, RGBA(hex: caption.color) == nil {
             add("\(path).caption.color", "\"\(caption.color)\" is not a color like #RRGGBB")
+        }
+        if let tabletop = style.tabletop {
+            let checks: [(String, Double, ClosedRange<Double>)] = [
+                ("hingeAngle", tabletop.hingeAngle, Tabletop.hingeAngleRange),
+                ("yaw", tabletop.yaw, Tabletop.yawRange),
+                ("pitch", tabletop.pitch, Tabletop.pitchRange),
+            ]
+            for (key, value, range) in checks where !range.contains(value) {
+                add("\(path).tabletop.\(key)", "\(value.formatted()) is outside \(range.lowerBound.formatted())…\(range.upperBound.formatted()) degrees")
+            }
         }
     }
 
