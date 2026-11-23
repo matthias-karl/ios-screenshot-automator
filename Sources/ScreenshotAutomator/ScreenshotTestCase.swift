@@ -18,6 +18,18 @@ open class ScreenshotTestCase: XCTestCase {
     /// Seconds to wait before each screenshot so transitions can settle.
     open class var settleDelay: TimeInterval { 0.5 }
 
+    /// `true` while capturing `iphone-duo-tabletop` (the iPhone Duo half open on the table).
+    /// Use it for shots that only make sense in that pose: `try XCTSkipUnless(isTabletop)`.
+    public var isTabletop: Bool { Self.pose == .tabletop }
+
+    /// Seconds `shot()` waits for the app to show up in the requested iPhone Duo pose
+    /// (after folding, the app needs about 3 s to turn upright).
+    static let poseTimeout: TimeInterval = 5
+
+    private static var pose: ShotProtocol.Pose? {
+        ProcessInfo.processInfo.environment[ShotProtocol.Env.pose].flatMap(ShotProtocol.Pose.init(rawValue:))
+    }
+
     private var interruptionMonitorInstalled = false
 
     open override func setUp() {
@@ -142,17 +154,56 @@ open class ScreenshotTestCase: XCTestCase {
         }
         if index > 0 {
             // A second display is dark unless the app runs on it (e.g. a closed iPhone Duo): refuse a black image.
-            let screenSize = screens[index].screenshot().image.size
-            let window = app.windows.firstMatch.frame.size
-            let sameShape = abs(window.width - screenSize.width) < 2 && abs(window.height - screenSize.height) < 2
-            guard sameShape else {
-                XCTFail("The app is not running on display \"\(name)\" (window \(Int(window.width))×\(Int(window.height)) pt, "
-                        + "that display \(Int(screenSize.width))×\(Int(screenSize.height)) pt). Is the device open?",
-                        file: file, line: line)
+            // Opened flat the app is landscape, in tabletop pose portrait; refuse the wrong pose as well.
+            let pose = Self.pose
+            var state = displayState(screens[index])
+            let deadline = Date().addingTimeInterval(Self.poseTimeout)
+            while !state.fits(pose), Date() < deadline {
+                Thread.sleep(forTimeInterval: 0.25)
+                state = displayState(screens[index])
+            }
+            if let problem = state.problem(display: name, pose: pose) {
+                XCTFail(problem, file: file, line: line)
                 return nil
             }
         }
         return screens[index]
+    }
+
+    private struct DisplayState {
+        var window: CGSize
+        var screen: CGSize
+
+        var appIsOnDisplay: Bool { abs(window.width - screen.width) < 2 && abs(window.height - screen.height) < 2 }
+        var isPortrait: Bool { window.height > window.width }
+
+        func fits(_ pose: ShotProtocol.Pose?) -> Bool {
+            guard appIsOnDisplay else { return false }
+            switch pose {
+            case .tabletop: return isPortrait
+            case .flat: return !isPortrait
+            case nil: return true
+            }
+        }
+
+        func problem(display name: String, pose: ShotProtocol.Pose?) -> String? {
+            guard !fits(pose) else { return nil }
+            let sizes = "window \(Int(window.width))×\(Int(window.height)) pt, display \(Int(screen.width))×\(Int(screen.height)) pt"
+            switch pose {
+            case .tabletop:
+                let now = appIsOnDisplay ? "it is opened flat" : "the app is not on display \"\(name)\""
+                return "The iPhone Duo is not in tabletop pose (\(now); \(sizes)). Set it to the tabletop pose in DeviceHub (preset \"Tabletop\"), then run again."
+            case .flat:
+                let now = appIsOnDisplay ? "it is in tabletop pose" : "the app is not on display \"\(name)\""
+                return "The iPhone Duo is not opened flat (\(now); \(sizes)). Open it flat in DeviceHub, then run again."
+            case nil:
+                return "The app is not running on display \"\(name)\" (\(sizes)). Is the device open?"
+            }
+        }
+    }
+
+    private func displayState(_ screen: XCUIScreen) -> DisplayState {
+        DisplayState(window: app.windows.firstMatch.frame.size, screen: screen.screenshot().image.size)
     }
     #endif
 

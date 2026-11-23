@@ -18,6 +18,7 @@ import Testing
         if slug.hasPrefix("ipad-13") { return PixelSize(width: 2064, height: 2752) }
         // XCUIScreen derives pixels from fractional points (668.67 pt × 3) and truncates: one pixel short.
         if slug.hasPrefix("iphone-duo-inner") { return PixelSize(width: 2852, height: 2006) }
+        if slug.hasPrefix("iphone-duo-tabletop") { return PixelSize(width: 2006, height: 2852) }
         return PixelSize(width: 1206, height: 2622)
     }
 
@@ -66,10 +67,24 @@ import Testing
         return fake
     }
 
-    func pipeline(_ project: Project, shell: FakeRunner, ipad13: Bool = true) -> Pipeline {
+    func pipeline(_ project: Project, shell: FakeRunner, ipad13: Bool = true,
+                  poseChange: (@Sendable (String) -> Bool)? = nil) -> Pipeline {
         let catalog = PlannerTests.catalog(ipad13: ipad13)
-        return Pipeline(configURL: project.configURL, shell: shell, log: { _ in }, catalogLoader: { catalog })
+        return Pipeline(configURL: project.configURL, shell: shell, log: { _ in }, poseChange: poseChange, catalogLoader: { catalog })
     }
+
+    /// Records the pose prompts and how many test runs had happened when each one came.
+    final class PosePrompts: @unchecked Sendable {
+        private let lock = NSLock()
+        private var entries: [(message: String, testRunsBefore: Int)] = []
+        var all: [(message: String, testRunsBefore: Int)] { lock.withLock { entries } }
+        func record(_ message: String, _ shell: FakeRunner) {
+            let count = shell.calls.filter { $0.starts(with: ["xcodebuild", "test-without-building"]) }.count
+            lock.withLock { entries.append((message, count)) }
+        }
+    }
+
+    static let duoPoses = ["iphone-6.3", "iphone-duo-inner", "iphone-duo-tabletop"]
 
     func pixelSize(_ url: URL) throws -> PixelSize {
         let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
@@ -152,6 +167,52 @@ import Testing
         let result = try pipeline(project, shell: makeShell(shotNames: ["01_Home"])).run(filter: filter)
         #expect(result.succeeded, "\(result.failures) \(result.issues)")
         #expect(try pixelSize(project.final.appendingPathComponent("en-US/iphone-duo-inner_01_Home.png")) == PixelSize(width: 2853, height: 2007))
+    }
+
+    // MARK: Duo poses
+
+    @Test func twoDuoPosesWithoutTerminalStopBeforeAnyCapture() throws {
+        let project = try makeProject(sizes: Self.duoPoses, languages: ["en-US"], shotNames: ["01_Home"], landscape: ["iphone-duo-inner"])
+        let shell = makeShell(shotNames: ["01_Home"])
+        let result = try pipeline(project, shell: shell).run(filter: RunFilter())
+        #expect(!result.succeeded)
+        #expect(result.failures.count == 1)
+        #expect(result.failures.first?.contains("--size iphone-duo-inner") == true)
+        #expect(result.failures.first?.contains("--size iphone-duo-tabletop") == true)
+        #expect(!shell.calls.contains { $0.first == "xcodebuild" })
+    }
+
+    @Test func twoDuoPosesWaitForTheTabletopOnce() throws {
+        let project = try makeProject(sizes: Self.duoPoses, languages: ["en-US"], shotNames: ["01_Home"], landscape: ["iphone-duo-inner"])
+        let shell = makeShell(shotNames: ["01_Home"])
+        let prompts = PosePrompts()
+        let result = try pipeline(project, shell: shell, poseChange: { prompts.record($0, shell); return true }).run(filter: RunFilter())
+        #expect(result.succeeded, "\(result.failures) \(result.issues)")
+        #expect(prompts.all.count == 1)
+        // iphone-6.3 and iphone-duo-inner were captured, iphone-duo-tabletop not yet.
+        #expect(prompts.all.first?.testRunsBefore == 2)
+        #expect(prompts.all.first?.message.contains("tabletop") == true)
+        #expect(prompts.all.first?.message.contains("DeviceHub") == true)
+    }
+
+    @Test func cancelledPoseChangeSkipsOnlyTheTabletopRuns() throws {
+        let project = try makeProject(sizes: Self.duoPoses, languages: ["en-US"], shotNames: ["01_Home"], landscape: ["iphone-duo-inner"])
+        let shell = makeShell(shotNames: ["01_Home"])
+        let result = try pipeline(project, shell: shell, poseChange: { _ in false }).run(filter: RunFilter())
+        #expect(!result.succeeded)
+        #expect(result.failures.contains { $0.hasPrefix("iphone-duo-tabletop_en-US_light:") })
+        #expect(shell.calls.filter { $0.starts(with: ["xcodebuild", "test-without-building"]) }.count == 2)
+        #expect(FileManager.default.fileExists(atPath: project.final.appendingPathComponent("en-US/iphone-duo-inner_01_Home.png").path))
+    }
+
+    @Test func onePoseNeedsNoPrompt() throws {
+        let project = try makeProject(sizes: ["iphone-6.3", "iphone-duo-tabletop"], languages: ["en-US"], shotNames: ["01_Home"])
+        let shell = makeShell(shotNames: ["01_Home"])
+        let prompts = PosePrompts()
+        let result = try pipeline(project, shell: shell, poseChange: { prompts.record($0, shell); return true }).run(filter: RunFilter())
+        #expect(result.succeeded, "\(result.failures) \(result.issues)")
+        #expect(prompts.all.isEmpty)
+        #expect(try pixelSize(project.final.appendingPathComponent("en-US/iphone-duo-tabletop_01_Home.png")) == PixelSize(width: 2007, height: 2853))
     }
 
     @Test func tabletopRawImageMustBePortrait() throws {

@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import ImageIO
+import ScreenshotProtocol
 
 public struct PipelineResult: Sendable {
     public var runs: [CaptureRun]
@@ -36,16 +37,22 @@ public struct Pipeline: Sendable {
     private let shell: CommandRunning
     private let log: @Sendable (String) -> Void
     private let catalogLoader: @Sendable () throws -> DeviceCatalog
+    private let poseChange: (@Sendable (String) -> Bool)?
 
-    public init(configURL: URL, shell: CommandRunning, log: @escaping @Sendable (String) -> Void) {
-        self.init(configURL: configURL, shell: shell, log: log, catalogLoader: { try DeviceCatalog.load(shell: shell) })
+    /// - Parameter poseChange: Shows the message and waits until someone has changed the iPhone Duo's pose
+    ///   (`true`) or gave up (`false`). `nil` when nobody can be asked (no terminal): a run that needs two poses then stops.
+    public init(configURL: URL, shell: CommandRunning, log: @escaping @Sendable (String) -> Void,
+                poseChange: (@Sendable (String) -> Bool)? = nil) {
+        self.init(configURL: configURL, shell: shell, log: log, poseChange: poseChange,
+                  catalogLoader: { try DeviceCatalog.load(shell: shell) })
     }
 
     init(configURL: URL, shell: CommandRunning, log: @escaping @Sendable (String) -> Void,
-         catalogLoader: @escaping @Sendable () throws -> DeviceCatalog) {
+         poseChange: (@Sendable (String) -> Bool)? = nil, catalogLoader: @escaping @Sendable () throws -> DeviceCatalog) {
         self.configURL = configURL
         self.shell = shell
         self.log = log
+        self.poseChange = poseChange
         self.catalogLoader = catalogLoader
     }
 
@@ -94,6 +101,7 @@ public struct Pipeline: Sendable {
         switch planRuns(config, filter: filter) {
         case .failure(let failure): return PipelineResult(failures: [failure.description])
         case .success(let runs):
+            if let problem = poseProblem(runs) { return PipelineResult(runs: runs, failures: [problem]) }
             let outcome = captureRuns(runs, config: config, paths: paths)
             return PipelineResult(runs: runs, failures: outcome.failures)
         }
@@ -115,6 +123,7 @@ public struct Pipeline: Sendable {
         switch planRuns(config, filter: filter) {
         case .failure(let failure): return PipelineResult(failures: [failure.description])
         case .success(let runs):
+            if let problem = poseProblem(runs) { return PipelineResult(runs: runs, failures: [problem]) }
             let outcome = captureRuns(runs, config: config, paths: paths)
             return composeRuns(runs, config: config, filter: filter, paths: paths,
                                skipping: outcome.failedSlugs, previousFailures: outcome.failures)
@@ -156,6 +165,42 @@ public struct Pipeline: Sendable {
         init(_ description: String) { self.description = description }
     }
 
+    // MARK: Duo poses
+
+    /// The poses a human has to set, in the order the runs need them (one entry per change).
+    private static func poseSequence(_ runs: [CaptureRun]) -> [(pose: ShotProtocol.Pose, size: String)] {
+        var sequence: [(pose: ShotProtocol.Pose, size: String)] = []
+        for run in runs {
+            guard let pose = run.size.pose, sequence.last?.pose != pose else { continue }
+            sequence.append((pose, run.size.id))
+        }
+        return sequence
+    }
+
+    /// A run needing two poses can only continue if someone is there to fold the device in between.
+    private func poseProblem(_ runs: [CaptureRun]) -> String? {
+        let sequence = Self.poseSequence(runs)
+        guard sequence.count > 1, poseChange == nil else { return nil }
+        let needs = sequence.map { "\(Self.poseName($0.pose)) for \($0.size)" }.joined(separator: ", ")
+        let commands = sequence.map { "`screenshots run --size \($0.size)`" }.joined(separator: ", then ")
+        return "This run needs the iPhone Duo in \(sequence.count) poses (\(needs)), and someone has to change the pose in DeviceHub in between. "
+            + "Without a terminal to wait in, run the sizes one after another: \(commands)."
+    }
+
+    static func poseName(_ pose: ShotProtocol.Pose) -> String {
+        switch pose {
+        case .flat: return "opened flat"
+        case .tabletop: return "tabletop pose"
+        }
+    }
+
+    static func poseInstruction(_ pose: ShotProtocol.Pose) -> String {
+        switch pose {
+        case .flat: return "Open the iPhone Duo flat in DeviceHub, then press Enter."
+        case .tabletop: return "Set the iPhone Duo to the tabletop pose in DeviceHub (preset \"Tabletop\"), wait until the app stands upright, then press Enter."
+        }
+    }
+
     // MARK: Capture
 
     private func captureRuns(_ runs: [CaptureRun], config: Config, paths: Paths) -> (failures: [String], failedSlugs: Set<String>) {
@@ -164,8 +209,28 @@ public struct Pipeline: Sendable {
         var failedSlugs = Set<String>()
         var built = Set<String>()
         var failedBuilds: [String: String] = [:]
+        var currentPose: ShotProtocol.Pose?
+        var poseCancelled = false
 
         for run in runs {
+            if let pose = run.size.pose {
+                if poseCancelled {
+                    failures.append("\(run.slug): skipped, the iPhone Duo was not set to the \(Self.poseName(pose)).")
+                    failedSlugs.insert(run.slug)
+                    continue
+                }
+                if currentPose == nil {
+                    log("\(run.size.id) uses the iPhone Duo as it is; it has to be in \(Self.poseName(pose)) (set in DeviceHub).")
+                } else if currentPose != pose {
+                    if poseChange?(Self.poseInstruction(pose)) != true {
+                        poseCancelled = true
+                        failures.append("\(run.slug): skipped, the iPhone Duo was not set to the \(Self.poseName(pose)).")
+                        failedSlugs.insert(run.slug)
+                        continue
+                    }
+                }
+                currentPose = pose
+            }
             let key = "\(run.target.platform.rawValue)/\(run.target.scheme)"
             if failedBuilds[key] == nil, !built.contains(key) {
                 do {

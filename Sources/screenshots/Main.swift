@@ -62,7 +62,16 @@ var commandTimeout: TimeInterval {
 }
 
 func makePipeline(_ options: GlobalOptions) -> Pipeline {
-    Pipeline(configURL: options.configURL, shell: ProcessRunner(timeout: commandTimeout), log: { Console.out($0) })
+    // Changing the iPhone Duo's pose needs a human: only ask when someone can answer in the terminal.
+    var poseChange: (@Sendable (String) -> Bool)?
+    if isatty(STDIN_FILENO) == 1 {
+        poseChange = { message in
+            Console.out("⏸ \(message)")
+            return readLine() != nil
+        }
+    }
+    return Pipeline(configURL: options.configURL, shell: ProcessRunner(timeout: commandTimeout), log: { Console.out($0) },
+                    poseChange: poseChange)
 }
 
 /// Runs a pipeline step, prints problems and maps the outcome to the exit code.
