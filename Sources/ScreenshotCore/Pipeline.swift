@@ -223,20 +223,17 @@ public struct Pipeline: Sendable {
 
         for run in runs {
             if let pose = run.size.pose {
-                if poseCancelled {
-                    failures.append("\(run.slug): skipped, the iPhone Duo was not \(Self.poseName(pose)).")
-                    failedSlugs.insert(run.slug)
-                    continue
-                }
-                if currentPose == nil {
-                    log("\(run.size.id) uses the iPhone Duo as it is; it has to be \(Self.poseName(pose)) (set in DeviceHub).")
-                } else if currentPose != pose {
-                    if poseChange?(Self.poseInstruction(pose)) != true {
+                if let current = currentPose, current != pose {
+                    // After one cancelled change nobody is asked again: the Duo stays in `current`, so only runs
+                    // needing another pose are skipped.
+                    if poseCancelled || poseChange?(Self.poseInstruction(pose)) != true {
                         poseCancelled = true
                         failures.append("\(run.slug): skipped, the iPhone Duo was not \(Self.poseName(pose)).")
                         failedSlugs.insert(run.slug)
                         continue
                     }
+                } else if currentPose == nil {
+                    log("\(run.size.id) uses the iPhone Duo as it is; it has to be \(Self.poseName(pose)) (set in DeviceHub).")
                 }
                 currentPose = pose
             }

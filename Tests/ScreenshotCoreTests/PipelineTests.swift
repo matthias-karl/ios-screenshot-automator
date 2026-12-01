@@ -221,6 +221,28 @@ import Testing
         #expect(FileManager.default.fileExists(atPath: project.final.appendingPathComponent("en-US/iphone-duo-inner_01_Home.png").path))
     }
 
+    @Test func afterACancelledPoseChangeRunsInTheCurrentPoseStillRun() throws {
+        // Target "Demo" ends with the tabletop (the change is cancelled); target "Other" needs the Duo flat again,
+        // which it still is.
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("pipeline-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let json: [String: Any] = [
+            "version": 2, "project": "Demo.xcodeproj", "languages": ["en-US"],
+            "targets": [
+                ["platform": "iOS", "scheme": "Demo", "tests": "DemoUITests/Screenshots",
+                 "sizes": ["iphone-6.3", "iphone-duo-inner", "iphone-duo-tabletop"], "landscape": ["iphone-duo-inner"]],
+                ["platform": "iOS", "scheme": "Other", "tests": "OtherUITests/Screenshots",
+                 "sizes": ["iphone-6.3", "iphone-duo-inner"], "landscape": ["iphone-duo-inner"]],
+            ],
+        ]
+        try JSONSerialization.data(withJSONObject: json).write(to: dir.appendingPathComponent("screenshots.json"))
+        let shell = makeShell(shotNames: ["01_Home"])
+        let result = try pipeline(Project(dir: dir), shell: shell, poseChange: { _ in false }).run(filter: RunFilter())
+        let otherTests = shell.calls.filter { $0.starts(with: ["xcodebuild", "test-without-building"]) && $0.contains("Other") }
+        #expect(otherTests.count == 2)
+        #expect(result.failures.filter { $0.contains("skipped") } == ["iphone-duo-tabletop_en-US_light: skipped, the iPhone Duo was not in tabletop pose."])
+    }
+
     @Test func onePoseNeedsNoPrompt() throws {
         let project = try makeProject(sizes: ["iphone-6.3", "iphone-duo-tabletop"], languages: ["en-US"], shotNames: ["01_Home"])
         let shell = makeShell(shotNames: ["01_Home"])
