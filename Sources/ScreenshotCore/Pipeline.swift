@@ -414,11 +414,23 @@ public struct Pipeline: Sendable {
         if let display = run.display?.pixelSize { allowed += run.size.portraitOnly ? [display] : [display, display.swapped] }
         // `XCUIScreen` derives pixels from fractional point sizes and may be one pixel short (iPhone Duo inner: 2852×2006).
         let tolerance = 1
-        guard !allowed.contains(where: { abs($0.width - actual.width) <= tolerance && abs($0.height - actual.height) <= tolerance }) else { return nil }
+        guard !allowed.contains(where: { abs($0.width - actual.width) <= tolerance && abs($0.height - actual.height) <= tolerance }) else {
+            return rawOrientationProblem(actual, run: run)
+        }
         if run.size.pose == .tabletop {
             return "not a valid size for \(run.size.id): a tabletop shot is portrait. Was the iPhone Duo in tabletop pose?"
         }
         return "not a valid size for \(run.size.id). Is the wrong simulator booted?"
+    }
+
+    /// `nil` if the raw image is turned the way this run is captured.
+    static func rawOrientationProblem(_ actual: PixelSize, run: CaptureRun) -> String? {
+        if run.size.platform == .macOS || actual.width == actual.height { return nil }
+        // The Duo opened flat shows its inner display in landscape by itself.
+        let landscape = run.landscape || run.size.pose == .flat
+        guard actual.isLandscape != landscape else { return nil }
+        let wanted = landscape ? "landscape" : "portrait", got = actual.isLandscape ? "landscape" : "portrait"
+        return "\(got), but \(run.size.id) is captured in \(wanted) here. Was the simulator left rotated?"
     }
 
     static func scoped(_ config: Config, to filter: RunFilter) -> Config {

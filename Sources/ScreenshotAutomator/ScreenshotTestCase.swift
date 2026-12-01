@@ -46,8 +46,11 @@ open class ScreenshotTestCase: XCTestCase {
 
         let env = ProcessInfo.processInfo.environment
         #if os(iOS)
-        if env[ShotProtocol.Env.landscape] == "1" {
-            XCUIDevice.shared.orientation = .landscapeLeft
+        // Also back to portrait: a booted simulator may still be in landscape from an earlier run.
+        switch ShotProtocol.requestedOrientation(landscape: env[ShotProtocol.Env.landscape], display: env[ShotProtocol.Env.display]) {
+        case .landscape: XCUIDevice.shared.orientation = .landscapeLeft
+        case .portrait: XCUIDevice.shared.orientation = .portrait
+        case nil: break
         }
         #endif
         #if os(macOS)

@@ -63,6 +63,17 @@ import Testing
         #expect(try #require(elsewhere.problem(display: "primary", pose: nil)).contains("not running on display \"primary\""))
     }
 
+    @Test func mainDisplayIsTurnedToTheRequestedOrientation() {
+        #expect(ShotProtocol.requestedOrientation(landscape: "1", display: "primary") == .landscape)
+        // A simulator left in landscape must come back to portrait for portrait sizes.
+        #expect(ShotProtocol.requestedOrientation(landscape: "0", display: "primary") == .portrait)
+        #expect(ShotProtocol.requestedOrientation(landscape: "0", display: nil) == .portrait)
+        // The Duo's inner display follows its pose.
+        #expect(ShotProtocol.requestedOrientation(landscape: "0", display: "primary-1") == nil)
+        // Run from Xcode without the tool: leave the device alone.
+        #expect(ShotProtocol.requestedOrientation(landscape: nil, display: "primary") == nil)
+    }
+
     @Test func validatesShotNames() {
         #expect(ShotProtocol.isValidShotName("01_Home-dark"))
         #expect(!ShotProtocol.isValidShotName("a b"))

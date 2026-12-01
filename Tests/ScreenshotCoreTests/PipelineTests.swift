@@ -231,6 +231,27 @@ import Testing
         #expect(try pixelSize(project.final.appendingPathComponent("en-US/iphone-duo-tabletop_01_Home.png")) == PixelSize(width: 2007, height: 2853))
     }
 
+    static func captureRun(_ id: String, display: String = "primary", landscape: Bool = false) -> CaptureRun {
+        let size = StoreSizes.size(id: id)!
+        let pixels = size.platform == .tvOS ? size.pixelSizes[0].swapped : size.pixelSizes[0]
+        return CaptureRun(
+            target: .init(platform: size.platform, scheme: "Demo", tests: "DemoUITests/Screenshots", sizes: [id]),
+            size: size, simulator: nil, display: DisplaySpec(name: display, pixelSize: pixels, scale: 3, cornerRadii: .zero),
+            deviceTypeName: "Device", hasDynamicIsland: false, language: "en-US", appearance: .light, landscape: landscape)
+    }
+
+    @Test func rawImageInTheWrongOrientationIsRejected() throws {
+        // A booted simulator left in landscape must not slip landscape images into a portrait size, and the other way round.
+        let portrait = try #require(Pipeline.rawSizeProblem(PixelSize(width: 2622, height: 1206), run: Self.captureRun("iphone-6.3")))
+        #expect(portrait.contains("landscape"))
+        #expect(Pipeline.rawSizeProblem(PixelSize(width: 1206, height: 2622), run: Self.captureRun("iphone-6.3")) == nil)
+        #expect(Pipeline.rawSizeProblem(PixelSize(width: 2064, height: 2752), run: Self.captureRun("ipad-13", landscape: true)) != nil)
+        #expect(Pipeline.rawSizeProblem(PixelSize(width: 2752, height: 2064), run: Self.captureRun("ipad-13", landscape: true)) == nil)
+        #expect(Pipeline.rawSizeProblem(PixelSize(width: 1920, height: 1080), run: Self.captureRun("appletv", landscape: true)) == nil)
+        // The Duo opened flat shows its inner display in landscape by itself.
+        #expect(Pipeline.rawSizeProblem(PixelSize(width: 2852, height: 2006), run: Self.captureRun("iphone-duo-inner", display: "primary-1")) == nil)
+    }
+
     @Test func tabletopRawImageMustBePortrait() throws {
         let size = try #require(StoreSizes.size(id: "iphone-duo-tabletop"))
         let inner = DisplaySpec(name: "primary-1", pixelSize: PixelSize(width: 2007, height: 2853), scale: 3, cornerRadii: .zero)

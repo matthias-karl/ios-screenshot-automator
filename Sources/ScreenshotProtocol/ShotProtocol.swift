@@ -31,6 +31,20 @@ public enum ShotProtocol {
         case tabletop
     }
 
+    public enum Orientation: Sendable {
+        case portrait, landscape
+    }
+
+    /// How `launch()` turns the device before the app starts. Only the main display is turned: the inner display
+    /// of an iPhone Duo follows its pose. Without `SA2_LANDSCAPE` (a run started in Xcode) the device stays as it is.
+    public static func requestedOrientation(landscape: String?, display: String?) -> Orientation? {
+        switch landscape {
+        case "1": return .landscape
+        case "0": return (display ?? "primary") == "primary" ? .portrait : nil
+        default: return nil
+        }
+    }
+
     /// On a device with more than one display the app runs on only one of them, the others stay dark:
     /// `shot()` checks every display there, also the first.
     public static func needsDisplayCheck(screenCount: Int) -> Bool {
