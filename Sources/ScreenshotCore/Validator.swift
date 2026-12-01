@@ -54,7 +54,9 @@ public enum Validator {
         }
 
         if families.contains(.iPhone) {
-            let duo = ["iphone-duo-outer", "iphone-duo-inner"].filter { !configured.contains($0) }
+            // Per App Store slot: the tabletop images go into the slot of the inner display.
+            let slots = Set(known.map(\.slot))
+            let duo = ["iphone-duo-outer", "iphone-duo-inner"].filter { !slots.contains($0) }
             if !duo.isEmpty {
                 issues.append(ValidationIssue(
                     severity: .warning,

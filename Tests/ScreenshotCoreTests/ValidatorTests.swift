@@ -60,6 +60,14 @@ import Testing
         #expect(Validator.checkSet(config: config(sizes: sizes)).isEmpty)
     }
 
+    @Test func tabletopFillsTheInnerDisplaySlotForTheDuoWarning() {
+        #expect(warnings(Validator.checkSet(config: config(sizes: ["iphone-6.3", "iphone-duo-outer", "iphone-duo-tabletop"]))).isEmpty)
+        let found = warnings(Validator.checkSet(config: config(sizes: ["iphone-6.3", "iphone-duo-tabletop"])))
+        #expect(found.count == 1)
+        #expect(found.first?.message.contains("iphone-duo-outer") == true)
+        #expect(found.first?.message.contains("iphone-duo-inner") == false)
+    }
+
     @Test func tabletopSharesTheLimitOfTenWithTheInnerDisplay() throws {
         let dir = try tempDir()
         let inner = PixelSize(width: 2853, height: 2007), tabletop = PixelSize(width: 2007, height: 2853)
