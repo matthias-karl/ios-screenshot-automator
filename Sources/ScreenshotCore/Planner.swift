@@ -35,11 +35,19 @@ public struct CaptureRun: Equatable, Sendable {
 }
 
 public struct RunFilter: Equatable, Sendable {
+    /// `nil`: no restriction.
     public var sizes: Set<String>?
     public var languages: Set<String>?
-    public var scheme: String?
+    public var schemes: Set<String>?
 
     public init() {}
+
+    /// From repeatable command-line options; an empty list means no restriction.
+    public init(sizes: [String] = [], languages: [String] = [], schemes: [String] = []) {
+        self.sizes = sizes.isEmpty ? nil : Set(sizes)
+        self.languages = languages.isEmpty ? nil : Set(languages)
+        self.schemes = schemes.isEmpty ? nil : Set(schemes)
+    }
 }
 
 public enum PlanError: Error, Equatable, CustomStringConvertible {
@@ -48,6 +56,7 @@ public enum PlanError: Error, Equatable, CustomStringConvertible {
     case noSimulator(size: String, wanted: [PixelSize])
     /// More than one simulator of the chosen device type is booted, so the one prepared by hand is unknown.
     case severalBooted(size: String, type: String, names: [String])
+    case unknownSchemes([String], known: [String])
 
     public var description: String {
         switch self {
@@ -59,6 +68,8 @@ public enum PlanError: Error, Equatable, CustomStringConvertible {
             let list = wanted.map { "\($0.width)×\($0.height)" }.joined(separator: ", ")
             return "No installed simulator has a display of \(list) (needed for \"\(size)\"). "
                 + "Install a matching runtime/device in Xcode; the tool never substitutes another size."
+        case .unknownSchemes(let schemes, let known):
+            return "No target has the scheme \(schemes.map { "\"\($0)\"" }.joined(separator: ", ")) (schemes in this configuration: \(known.joined(separator: ", ")))."
         case .severalBooted(let size, let type, let names):
             return "Several \(type) simulators are booted (\(names.joined(separator: ", "))), needed for \"\(size)\". "
                 + "Shut down the ones you do not want to use: the tool uses a booted simulator as it is (with its pose)."
@@ -69,9 +80,14 @@ public enum PlanError: Error, Equatable, CustomStringConvertible {
 public enum Planner {
     /// Maps the configuration to concrete runs: target → size → language → appearance.
     public static func plan(config: Config, catalog: DeviceCatalog, filter: RunFilter) throws -> [CaptureRun] {
+        if let schemes = filter.schemes {
+            let known = config.targets.map(\.scheme)
+            let unknown = schemes.filter { !known.contains($0) }.sorted()
+            if !unknown.isEmpty { throw PlanError.unknownSchemes(unknown, known: Array(Set(known)).sorted()) }
+        }
         var runs: [CaptureRun] = []
         for target in config.targets {
-            if let scheme = filter.scheme, scheme != target.scheme { continue }
+            if let schemes = filter.schemes, !schemes.contains(target.scheme) { continue }
             for sizeID in target.sizes {
                 guard let size = StoreSizes.size(id: sizeID) else { throw PlanError.unknownSize(sizeID) }
                 guard size.platform == target.platform else {

@@ -314,7 +314,7 @@ public struct Pipeline: Sendable {
         // 3. Titles must belong to shots that exist. Only a run over every size can tell: some shots exist
         // for one size only (the tabletop screen), and a filtered run does not see the others.
         let produced = Set(rawByRun.values.flatMap { $0.map(\.name) })
-        if !produced.isEmpty, filter.sizes == nil, filter.scheme == nil {
+        if !produced.isEmpty, filter.sizes == nil, filter.schemes == nil {
             failures += orphanTitles(config: config, produced: produced)
         }
 
@@ -424,7 +424,7 @@ public struct Pipeline: Sendable {
     static func scoped(_ config: Config, to filter: RunFilter) -> Config {
         var scoped = config
         scoped.targets = config.targets.compactMap { target in
-            if let scheme = filter.scheme, scheme != target.scheme { return nil }
+            if let schemes = filter.schemes, !schemes.contains(target.scheme) { return nil }
             var target = target
             if let sizes = filter.sizes { target.sizes = target.sizes.filter(sizes.contains) }
             return target.sizes.isEmpty ? nil : target

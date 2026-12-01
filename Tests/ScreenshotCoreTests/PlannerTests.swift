@@ -212,11 +212,34 @@ import Testing
         #expect(runs.count == 2)
     }
 
-    @Test func schemeFilterSelectsTargets() throws {
+    static func threeTargets() -> Config {
         var config = Self.config(sizes: ["iphone-6.3"], languages: ["en-US"])
         config.targets.append(.init(platform: .macOS, scheme: "Mac", tests: "M/S", sizes: ["mac"]))
-        var filter = RunFilter()
-        filter.scheme = "Mac"
-        #expect(try plan(config, filter: filter).map(\.size.id) == ["mac"])
+        config.targets.append(.init(platform: .tvOS, scheme: "TV", tests: "T/S", sizes: ["appletv"]))
+        return config
+    }
+
+    @Test func schemeFilterSelectsTargets() throws {
+        let filter = RunFilter(schemes: ["Mac"])
+        #expect(try plan(Self.threeTargets(), filter: filter).map(\.size.id) == ["mac"])
+    }
+
+    @Test func everyRepeatedSchemeCounts() throws {
+        let filter = RunFilter(schemes: ["Mac", "TV"])
+        #expect(try plan(Self.threeTargets(), filter: filter).map(\.size.id) == ["mac", "appletv"])
+    }
+
+    @Test func unknownSchemeIsAnError() {
+        #expect(throws: PlanError.unknownSchemes(["Watch"], known: ["A", "Mac", "TV"])) {
+            try plan(Self.threeTargets(), filter: RunFilter(schemes: ["TV", "Watch"]))
+        }
+        #expect(PlanError.unknownSchemes(["Watch"], known: ["A", "Mac", "TV"]).description.contains("A, Mac, TV"))
+    }
+
+    @Test func commandLineFilterLeavesEmptyListsOpen() {
+        let filter = RunFilter(sizes: [], languages: ["en-US"], schemes: ["A", "B", "A"])
+        #expect(filter.sizes == nil)
+        #expect(filter.languages == ["en-US"])
+        #expect(filter.schemes == ["A", "B"])
     }
 }

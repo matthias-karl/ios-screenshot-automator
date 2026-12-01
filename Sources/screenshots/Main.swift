@@ -34,13 +34,7 @@ struct FilterOptions: ParsableArguments {
     @Option(name: .customLong("scheme"), help: "Only the target with this scheme (repeatable).")
     var schemes: [String] = []
 
-    var filter: RunFilter {
-        var filter = RunFilter()
-        if !sizes.isEmpty { filter.sizes = Set(sizes) }
-        if !languages.isEmpty { filter.languages = Set(languages) }
-        if let scheme = schemes.first { filter.scheme = scheme }
-        return filter
-    }
+    var filter: RunFilter { RunFilter(sizes: sizes, languages: languages, schemes: schemes) }
 }
 
 // MARK: - Output
