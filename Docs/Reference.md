@@ -85,7 +85,7 @@ Paths (`project`, `workspace`, `frameImage`, `output`) are relative to the folde
 | `appearances` | `["light"]` | `light` and/or `dark`. Dark images get the suffix `_dark`. Not available on tvOS. |
 | `permissions` | `[]` | `simctl privacy grant` services (for example `photos`, `camera`) granted for the app before each run. |
 | `style` | see below | Look of all images. |
-| `sizeStyles` | `{}` | Per size ID; **replaces** `style` completely for that size. |
+| `sizeStyles` | `{}` | Per size ID; **replaces** `style` completely for that size (missing fields take their defaults, not the values from `style`). |
 | `shots` | `{}` | Headline (`title`) and optional `subtitle` per shot name and language. A shot without an entry gets no text. |
 | `macCanvas` | 2880×1800 | Output size for Mac screenshots; use one of the sizes the App Store accepts for Mac (the `mac` row below, landscape). The validator requires every Mac image to have exactly this size. |
 | `output` | `screenshots` | Output folder. |
@@ -95,7 +95,7 @@ Paths (`project`, `workspace`, `frameImage`, `output`) are relative to the folde
 | Field | Default | Meaning |
 |---|---|---|
 | `background` | gradient `#2B2B2F` → `#5A5A63`, angle 135 | Either `{ "color": "#RRGGBB" }` or `{ "gradient": [colors…], "angle": 135 }`: `gradient` lists at least two stops, `angle` (default 135) sets the direction, see [Frame styles](#frame-styles-background-captions). Colors are `#RGB` or `#RRGGBB`. |
-| `frame` | `outline` | `outline`, `bezel`, `image` or `none`, see [Frame styles](#frame-styles-background-captions). `iphone-duo-tabletop` defaults to `tabletop3d` (only valid there). |
+| `frame` | `outline` | `outline`, `bezel`, `image` or `none`, see [Frame styles](#frame-styles-background-captions). `iphone-duo-tabletop` uses `tabletop3d` (only valid there) unless its own `sizeStyles` entry names a `frame`. |
 | `frameColor` | `#000000` | Line / ring color. |
 | `frameImage` | none | PNG for `frame: image`; required in that case. |
 | `tabletop` | `{"hingeAngle": 105, "yaw": -28, "pitch": 18}` | View of the `tabletop3d` frame in degrees: `hingeAngle` 60–170 (180 = flat), `yaw` −60–60 (turn around the vertical axis; negative shows the device from the right), `pitch` 5–60 (how far the camera looks down). Missing fields keep their default. |
@@ -106,7 +106,7 @@ Rules the tool enforces (each problem is reported as `path: message`, exit code 
 - Shot names contain only letters, digits, `_` and `-`.
 - Titles and subtitles must exist for **every** language and use exactly the configured language codes (a title under `de` while the language is `de-DE` is an error with the hint to use `de-DE`).
 - `frame: image` needs `frameImage`; colors must be valid; `landscape` entries must be in `sizes`.
-- `frame: tabletop3d` only in `sizeStyles.iphone-duo-tabletop` (where it is the default anyway); `iphone-duo-tabletop` is always portrait, so it may not appear in `landscape`; `tabletop` angles must lie in the ranges above.
+- `frame: tabletop3d` only in `sizeStyles.iphone-duo-tabletop` (where it is the default anyway: a `sizeStyles.iphone-duo-tabletop` entry without `frame` keeps it); `iphone-duo-tabletop` is always portrait, so it may not appear in `landscape`; `tabletop` angles must lie in the ranges above.
 - An iPhone size set needs `iphone-6.3`, an iPad size set needs `ipad-13`, Mac needs `mac`, Apple TV needs `appletv` (App Store requirement). More than one Watch size is an error. A set without iPhone Duo gives a warning (from April 2027 required for apps built with the iOS 27.1 SDK).
 
 ## Sizes

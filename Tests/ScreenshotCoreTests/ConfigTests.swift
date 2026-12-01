@@ -90,6 +90,25 @@ import Testing
         #expect(config.style(forSize: "iphone-duo-tabletop").frame == .outline)
     }
 
+    @Test func tabletopSizeStyleWithoutFrameKeepsTheThreeDimensionalFrame() throws {
+        func config(_ sizeStyles: String) throws -> Config {
+            let json = #"{"version": 2, "project": "A.xcodeproj", "languages": ["en-US"],"#
+                + #""targets": [{"platform": "iOS", "scheme": "A", "tests": "T/S", "sizes": ["iphone-6.3", "iphone-duo-tabletop"]}],"#
+                + #""sizeStyles": "# + sizeStyles + "}"
+            return try JSONDecoder().decode(Config.self, from: Data(json.utf8))
+        }
+        let withoutFrame = try config(##"{"iphone-duo-tabletop": {"background": {"color": "#112233"}}, "iphone-6.3": {"background": {"color": "#112233"}}}"##)
+        #expect(withoutFrame.style(forSize: "iphone-duo-tabletop").frame == .tabletop3d)
+        #expect(withoutFrame.style(forSize: "iphone-duo-tabletop").background == .color("#112233"))
+        #expect(withoutFrame.style(forSize: "iphone-6.3").frame == .outline)
+        #expect(withoutFrame.issues().isEmpty)
+        let explicit = try config(#"{"iphone-duo-tabletop": {"frame": "outline"}}"#)
+        #expect(explicit.style(forSize: "iphone-duo-tabletop").frame == .outline)
+        // Written back, a style without frame stays without one.
+        let back = try JSONDecoder().decode(Config.self, from: JSONEncoder().encode(withoutFrame))
+        #expect(back.style(forSize: "iphone-duo-tabletop").frame == .tabletop3d)
+    }
+
     @Test func tabletopParametersHaveDefaults() throws {
         let json = #"{"version": 2, "project": "A.xcodeproj", "languages": ["en-US"],"#
             + #""targets": [{"platform": "iOS", "scheme": "A", "tests": "T/S", "sizes": ["iphone-duo-tabletop"]}],"#

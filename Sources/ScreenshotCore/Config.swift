@@ -84,6 +84,9 @@ public struct Config: Codable, Equatable, Sendable {
         public var caption: Caption?
         /// View of the `tabletop3d` frame; `nil` uses `Tabletop()`.
         public var tabletop: Tabletop?
+        /// `false` when `frame` was missing in the JSON: then the size may pick its own default (the tabletop size
+        /// uses `tabletop3d`). A style built in code always has an explicit frame.
+        var hasExplicitFrame = true
 
         public static let defaultBackground = Background.gradient(["#2B2B2F", "#5A5A63"], angle: 135)
 
@@ -109,6 +112,7 @@ public struct Config: Codable, Equatable, Sendable {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             background = try c.decodeIfPresent(Background.self, forKey: .background) ?? Style.defaultBackground
             frame = try c.decodeIfPresent(Frame.self, forKey: .frame) ?? .outline
+            hasExplicitFrame = c.contains(.frame)
             frameColor = try c.decodeIfPresent(String.self, forKey: .frameColor) ?? "#000000"
             frameImage = try c.decodeIfPresent(String.self, forKey: .frameImage)
             // Absent → default caption; explicit `null` → no caption.
@@ -123,7 +127,7 @@ public struct Config: Codable, Equatable, Sendable {
         public func encode(to encoder: Encoder) throws {
             var c = encoder.container(keyedBy: CodingKeys.self)
             try c.encode(background, forKey: .background)
-            try c.encode(frame, forKey: .frame)
+            if hasExplicitFrame { try c.encode(frame, forKey: .frame) }
             try c.encode(frameColor, forKey: .frameColor)
             try c.encodeIfPresent(frameImage, forKey: .frameImage)
             if let caption { try c.encode(caption, forKey: .caption) } else { try c.encodeNil(forKey: .caption) }
@@ -281,11 +285,13 @@ public struct Config: Codable, Equatable, Sendable {
         return config
     }
 
-    /// The style of one size: its `sizeStyles` entry, else `style`. The tabletop size defaults to the 3D frame.
+    /// The style of one size: its `sizeStyles` entry, else `style`. The tabletop size defaults to the 3D frame
+    /// unless its own `sizeStyles` entry names a frame.
     public func style(forSize id: String) -> Style {
-        if let own = sizeStyles[id] { return own }
-        var result = style
-        if StoreSizes.size(id: id)?.pose == .tabletop { result.frame = .tabletop3d }
+        var result = sizeStyles[id] ?? style
+        if StoreSizes.size(id: id)?.pose == .tabletop, sizeStyles[id]?.hasExplicitFrame != true {
+            result.frame = .tabletop3d
+        }
         return result
     }
 
