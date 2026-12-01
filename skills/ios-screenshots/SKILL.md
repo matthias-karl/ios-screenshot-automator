@@ -34,7 +34,7 @@ It writes `screenshots.json` and `MyAppUITests/Screenshots.swift`, and adds `scr
 - Make sure the test file is part of the UI-test target (folders added as synchronized groups pick it up automatically; otherwise add it to the target).
 - Add the Swift package product `ScreenshotAutomator` (from https://github.com/matthias-karl/ios-screenshot-automator, version 2.x) to the **UI-test target only**.
 - tvOS: add a second target entry by hand (`"platform": "tvOS"`, `"sizes": ["appletv"]`). Mac and Apple Watch are not verified yet (issue #6) — do not promise them.
-- iPhone Duo inner display: `iphone-duo-inner` (opened flat, needs `"landscape": ["iphone-duo-inner"]`) and `iphone-duo-tabletop` (half open on the table, drawn in 3D) need a human to set the pose in DeviceHub first. Add them only when the user asks, and tell them to set the pose before the run.
+- iPhone Duo: `iphone-duo-outer` needs the Duo closed (as it is after booting). `iphone-duo-inner` (opened flat, needs `"landscape": ["iphone-duo-inner"]`) and `iphone-duo-tabletop` (half open on the table, drawn in 3D) need a human to set the pose in DeviceHub first. Add those two only when the user asks, and tell them to set the pose before the run. Only one Duo simulator may be booted.
 
 Required sizes: an iPhone set needs `iphone-6.3`, an iPad set needs `ipad-13`, tvOS needs `appletv`.
 
@@ -112,8 +112,9 @@ screenshots compose                                        # after changing titl
 | `No element with accessibilityIdentifier …` | Add the identifier in the app, or for tabs use the SF Symbol name. |
 | `has texts, but no test produced a shot named …` | A title without a matching `shot(...)`; fix the name. |
 | `all languages need the same shots` | One language run failed; fix that run. |
-| `The iPhone Duo is not opened flat` / `is not in tabletop pose` | A human must set the booted Duo's pose in DeviceHub (flat for `iphone-duo-inner`, preset "Tabletop" for `iphone-duo-tabletop`), then run that size with `--size`. Never shut the Duo down: the pose is lost. |
-| `This run needs the iPhone Duo in 2 poses` | Run `--size iphone-duo-inner` and `--size iphone-duo-tabletop` one after another, with the pose changed in between. |
+| `The iPhone Duo is not closed` / `is not opened flat` / `is not in tabletop pose` | A human must set the booted Duo's pose in DeviceHub (closed for `iphone-duo-outer`, flat for `iphone-duo-inner`, preset "Tabletop" for `iphone-duo-tabletop`), then run that size with `--size`. Never shut the Duo down: the pose is lost. |
+| `This run needs the iPhone Duo in 2 poses` | Run the Duo sizes one after another with `--size`, with the pose changed in between. |
+| `Several iPhone Duo simulators are booted` | Ask the user which one to keep; do not shut down simulators yourself. |
 | `tvOS simulators cannot switch appearance` | Use `"appearances": ["light"]` for tvOS. |
 | `xcodebuild timed out, trying once more…` | Usually recovers. For very slow builds set `SCREENSHOTS_COMMAND_TIMEOUT` (seconds). |
 
