@@ -118,7 +118,7 @@ import Testing
 
     @Test func duoPoseIsPassedToTheTests() throws {
         let cases: [(size: String, display: String, pose: String?)] = [
-            ("iphone-duo-tabletop", "primary-1", "tabletop"), ("iphone-duo-inner", "primary-1", "flat"), ("iphone-6.3", "primary", nil),
+            ("iphone-duo-tabletop", "primary-1", "tabletop"), ("iphone-duo-inner", "primary-1", "flat"), ("iphone-duo-outer", "primary", "closed"), ("iphone-6.3", "primary", nil),
         ]
         for (size, display, pose) in cases {
             let (env, target) = try makeEnv()

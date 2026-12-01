@@ -39,6 +39,9 @@ public struct StoreSize: Equatable, Sendable {
         self.pose = pose
     }
 
+    /// The Duo has to be unfolded by hand for this size (a freshly booted Duo is closed).
+    public var needsUnfolding: Bool { pose == .flat || pose == .tabletop }
+
     /// Pixel sizes a final image of this size may have.
     public var acceptedPixelSizes: [PixelSize] {
         portraitOnly ? pixelSizes : pixelSizes.flatMap { [$0, $0.swapped] }
@@ -63,7 +66,7 @@ public enum StoreSizes {
         StoreSize(id: "iphone-6.9", platform: .iOS, label: "iPhone 6.9\"",
                   pixelSizes: [px(1320, 2868), px(1290, 2796), px(1260, 2736)], family: .iPhone, requiredWithinFamily: false),
         StoreSize(id: "iphone-duo-outer", platform: .iOS, label: "iPhone Duo (outer display)",
-                  pixelSizes: [px(1398, 2034)], family: .iPhone, requiredWithinFamily: false),
+                  pixelSizes: [px(1398, 2034)], family: .iPhone, requiredWithinFamily: false, pose: .closed),
         StoreSize(id: "iphone-duo-inner", platform: .iOS, label: "iPhone Duo (inner display)",
                   pixelSizes: [px(2007, 2853)], family: .iPhone, requiredWithinFamily: false, pose: .flat),
         // Not an App Store slot of its own: the inner display half open on the table, shown in 3D.

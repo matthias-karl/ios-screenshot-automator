@@ -52,7 +52,7 @@ public enum InitWizard {
         let options = sizes.map { "\($0.id) — \($0.label)\($0.requiredWithinFamily ? " (required)" : "")" }
         var preselected = Set<Int>()
         for (index, size) in sizes.enumerated()
-        where size.requiredWithinFamily || (size.pose == nil && ((try? Planner.pick(size: size, catalog: catalog)) ?? nil) != nil) {
+        where size.requiredWithinFamily || (!size.needsUnfolding && ((try? Planner.pick(size: size, catalog: catalog)) ?? nil) != nil) {
             preselected.insert(index)
         }
         let chosen = prompt.choose(Question.sizes, options: options, preselected: preselected)

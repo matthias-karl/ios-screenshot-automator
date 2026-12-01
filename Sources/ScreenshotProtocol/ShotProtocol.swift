@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// The contract between the UI-test library (`ScreenshotAutomator`) and the
@@ -19,12 +20,66 @@ public enum ShotProtocol {
         public static let pose = "SA2_POSE"
     }
 
-    /// iPhone Duo poses that only a human can set (in DeviceHub). `shot()` refuses to capture in another pose.
+    /// iPhone Duo poses, set by a human in DeviceHub (a freshly booted Duo is closed). `shot()` refuses to capture
+    /// in another pose.
     public enum Pose: String, Sendable {
+        /// Closed: the app runs on the outer display.
+        case closed
         /// Opened flat: the inner display shows the app in landscape.
         case flat
         /// Half open, standing on the table: the inner display shows the app in portrait, the fold runs across it.
         case tabletop
+    }
+
+    /// On a device with more than one display the app runs on only one of them, the others stay dark:
+    /// `shot()` checks every display there, also the first.
+    public static func needsDisplayCheck(screenCount: Int) -> Bool {
+        screenCount > 1
+    }
+
+    /// Whether the app runs on a display, and in the requested pose. Sizes in points.
+    public struct DisplayCheck: Sendable {
+        public var window: CGSize
+        public var screen: CGSize
+
+        public init(window: CGSize, screen: CGSize) {
+            self.window = window
+            self.screen = screen
+        }
+
+        public var appIsOnDisplay: Bool {
+            abs(window.width - screen.width) < 2 && abs(window.height - screen.height) < 2
+        }
+
+        public var isPortrait: Bool { window.height > window.width }
+
+        public func fits(_ pose: Pose?) -> Bool {
+            guard appIsOnDisplay else { return false }
+            switch pose {
+            case .tabletop: return isPortrait
+            case .flat: return !isPortrait
+            case .closed, nil: return true
+            }
+        }
+
+        /// `nil` when the shot may be taken; otherwise what is wrong and what to do.
+        public func problem(display name: String, pose: Pose?) -> String? {
+            guard !fits(pose) else { return nil }
+            let sizes = "window \(Int(window.width))×\(Int(window.height)) pt, display \(Int(screen.width))×\(Int(screen.height)) pt"
+            let elsewhere = "the app is not on display \"\(name)\""
+            switch pose {
+            case .closed:
+                return "The iPhone Duo is not closed (\(elsewhere); \(sizes)). Close it in DeviceHub, then run again."
+            case .tabletop:
+                let now = appIsOnDisplay ? "it is opened flat" : elsewhere
+                return "The iPhone Duo is not in tabletop pose (\(now); \(sizes)). Set it to the tabletop pose in DeviceHub (preset \"Tabletop\"), then run again."
+            case .flat:
+                let now = appIsOnDisplay ? "it is in tabletop pose" : elsewhere
+                return "The iPhone Duo is not opened flat (\(now); \(sizes)). Open it flat in DeviceHub, then run again."
+            case nil:
+                return "The app is not running on display \"\(name)\" (\(sizes)). Check the device's pose in DeviceHub."
+            }
+        }
     }
 
     public enum Parsed: Equatable, Sendable {

@@ -187,15 +187,18 @@ public struct Pipeline: Sendable {
             + "Without a terminal to wait in, run the sizes one after another: \(commands)."
     }
 
+    /// "closed", "opened flat", "in tabletop pose": reads after "the iPhone Duo is / has to be".
     static func poseName(_ pose: ShotProtocol.Pose) -> String {
         switch pose {
+        case .closed: return "closed"
         case .flat: return "opened flat"
-        case .tabletop: return "tabletop pose"
+        case .tabletop: return "in tabletop pose"
         }
     }
 
     static func poseInstruction(_ pose: ShotProtocol.Pose) -> String {
         switch pose {
+        case .closed: return "Close the iPhone Duo in DeviceHub, then press Enter."
         case .flat: return "Open the iPhone Duo flat in DeviceHub, then press Enter."
         case .tabletop: return "Set the iPhone Duo to the tabletop pose in DeviceHub (preset \"Tabletop\"), wait until the app stands upright, then press Enter."
         }
@@ -215,16 +218,16 @@ public struct Pipeline: Sendable {
         for run in runs {
             if let pose = run.size.pose {
                 if poseCancelled {
-                    failures.append("\(run.slug): skipped, the iPhone Duo was not set to the \(Self.poseName(pose)).")
+                    failures.append("\(run.slug): skipped, the iPhone Duo was not \(Self.poseName(pose)).")
                     failedSlugs.insert(run.slug)
                     continue
                 }
                 if currentPose == nil {
-                    log("\(run.size.id) uses the iPhone Duo as it is; it has to be in \(Self.poseName(pose)) (set in DeviceHub).")
+                    log("\(run.size.id) uses the iPhone Duo as it is; it has to be \(Self.poseName(pose)) (set in DeviceHub).")
                 } else if currentPose != pose {
                     if poseChange?(Self.poseInstruction(pose)) != true {
                         poseCancelled = true
-                        failures.append("\(run.slug): skipped, the iPhone Duo was not set to the \(Self.poseName(pose)).")
+                        failures.append("\(run.slug): skipped, the iPhone Duo was not \(Self.poseName(pose)).")
                         failedSlugs.insert(run.slug)
                         continue
                     }

@@ -1,3 +1,4 @@
+import CoreGraphics
 import Testing
 @testable import ScreenshotProtocol
 
@@ -28,6 +29,38 @@ import Testing
         #expect(ShotProtocol.Pose(rawValue: "tabletop") == .tabletop)
         #expect(ShotProtocol.Pose(rawValue: "flat") == .flat)
         #expect(ShotProtocol.Pose(rawValue: "") == nil)
+    }
+
+    @Test func closedIsAPoseToo() {
+        #expect(ShotProtocol.Pose(rawValue: "closed") == .closed)
+    }
+
+    @Test func everyDisplayOfATwoDisplayDeviceIsChecked() {
+        // The opened Duo leaves the outer display (index 0) dark: it must be checked as well.
+        #expect(ShotProtocol.needsDisplayCheck(screenCount: 2))
+        #expect(!ShotProtocol.needsDisplayCheck(screenCount: 1))
+    }
+
+    @Test func outerDisplayOfAnOpenedDuoIsRefused() throws {
+        let inner = CGSize(width: 669, height: 951), outer = CGSize(width: 466, height: 678)
+        let opened = ShotProtocol.DisplayCheck(window: inner, screen: outer)
+        let problem = try #require(opened.problem(display: "primary", pose: .closed))
+        #expect(problem.contains("not closed"))
+        #expect(problem.contains("DeviceHub"))
+        #expect(ShotProtocol.DisplayCheck(window: outer, screen: outer).problem(display: "primary", pose: .closed) == nil)
+    }
+
+    @Test func innerDisplayPosesAreTold() throws {
+        let portrait = CGSize(width: 669, height: 951), landscape = CGSize(width: 951, height: 669)
+        let tabletop = ShotProtocol.DisplayCheck(window: portrait, screen: portrait)
+        #expect(tabletop.problem(display: "primary-1", pose: .tabletop) == nil)
+        #expect(try #require(tabletop.problem(display: "primary-1", pose: .flat)).contains("not opened flat"))
+        let flat = ShotProtocol.DisplayCheck(window: landscape, screen: landscape)
+        #expect(flat.problem(display: "primary-1", pose: .flat) == nil)
+        #expect(try #require(flat.problem(display: "primary-1", pose: .tabletop)).contains("not in tabletop pose"))
+        // Unknown device without a pose: only "is the app on this display".
+        let elsewhere = ShotProtocol.DisplayCheck(window: portrait, screen: CGSize(width: 466, height: 678))
+        #expect(try #require(elsewhere.problem(display: "primary", pose: nil)).contains("not running on display \"primary\""))
     }
 
     @Test func validatesShotNames() {

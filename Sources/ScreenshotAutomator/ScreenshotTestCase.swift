@@ -161,17 +161,18 @@ open class ScreenshotTestCase: XCTestCase {
             XCTFail("Display \"\(name)\" requested, but the device has only \(screens.count) screen(s).", file: file, line: line)
             return nil
         }
-        if index > 0 {
-            // A second display is dark unless the app runs on it (e.g. a closed iPhone Duo): refuse a black image.
-            // Opened flat the app is landscape, in tabletop pose portrait; refuse the wrong pose as well.
+        if ShotProtocol.needsDisplayCheck(screenCount: screens.count) {
+            // On a device with two displays the app runs on one, the other stays dark (the outer display of an
+            // opened iPhone Duo, the inner one of a closed Duo): refuse a black image on either. The inner display
+            // is landscape when opened flat and portrait in tabletop pose; refuse the wrong pose as well.
             let pose = Self.pose
-            var state = displayState(screens[index])
+            var check = displayCheck(screens[index])
             let deadline = Date().addingTimeInterval(Self.poseTimeout)
-            while !state.fits(pose), Date() < deadline {
+            while !check.fits(pose), Date() < deadline {
                 Thread.sleep(forTimeInterval: 0.25)
-                state = displayState(screens[index])
+                check = displayCheck(screens[index])
             }
-            if let problem = state.problem(display: name, pose: pose) {
+            if let problem = check.problem(display: name, pose: pose) {
                 XCTFail(problem, file: file, line: line)
                 return nil
             }
@@ -179,40 +180,8 @@ open class ScreenshotTestCase: XCTestCase {
         return screens[index]
     }
 
-    private struct DisplayState {
-        var window: CGSize
-        var screen: CGSize
-
-        var appIsOnDisplay: Bool { abs(window.width - screen.width) < 2 && abs(window.height - screen.height) < 2 }
-        var isPortrait: Bool { window.height > window.width }
-
-        func fits(_ pose: ShotProtocol.Pose?) -> Bool {
-            guard appIsOnDisplay else { return false }
-            switch pose {
-            case .tabletop: return isPortrait
-            case .flat: return !isPortrait
-            case nil: return true
-            }
-        }
-
-        func problem(display name: String, pose: ShotProtocol.Pose?) -> String? {
-            guard !fits(pose) else { return nil }
-            let sizes = "window \(Int(window.width))×\(Int(window.height)) pt, display \(Int(screen.width))×\(Int(screen.height)) pt"
-            switch pose {
-            case .tabletop:
-                let now = appIsOnDisplay ? "it is opened flat" : "the app is not on display \"\(name)\""
-                return "The iPhone Duo is not in tabletop pose (\(now); \(sizes)). Set it to the tabletop pose in DeviceHub (preset \"Tabletop\"), then run again."
-            case .flat:
-                let now = appIsOnDisplay ? "it is in tabletop pose" : "the app is not on display \"\(name)\""
-                return "The iPhone Duo is not opened flat (\(now); \(sizes)). Open it flat in DeviceHub, then run again."
-            case nil:
-                return "The app is not running on display \"\(name)\" (\(sizes)). Is the device open?"
-            }
-        }
-    }
-
-    private func displayState(_ screen: XCUIScreen) -> DisplayState {
-        DisplayState(window: app.windows.firstMatch.frame.size, screen: screen.screenshot().image.size)
+    private func displayCheck(_ screen: XCUIScreen) -> ShotProtocol.DisplayCheck {
+        ShotProtocol.DisplayCheck(window: app.windows.firstMatch.frame.size, screen: screen.screenshot().image.size)
     }
     #endif
 

@@ -19,6 +19,7 @@ import Testing
         // XCUIScreen derives pixels from fractional points (668.67 pt × 3) and truncates: one pixel short.
         if slug.hasPrefix("iphone-duo-inner") { return PixelSize(width: 2852, height: 2006) }
         if slug.hasPrefix("iphone-duo-tabletop") { return PixelSize(width: 2006, height: 2852) }
+        if slug.hasPrefix("iphone-duo-outer") { return PixelSize(width: 1398, height: 2034) }
         return PixelSize(width: 1206, height: 2622)
     }
 
@@ -180,6 +181,21 @@ import Testing
         #expect(result.failures.first?.contains("--size iphone-duo-inner") == true)
         #expect(result.failures.first?.contains("--size iphone-duo-tabletop") == true)
         #expect(!shell.calls.contains { $0.first == "xcodebuild" })
+    }
+
+    @Test func outerDisplayNeedsTheDuoClosedAgain() throws {
+        // The reference example: outer and tabletop in one run. The outer display stays dark while the Duo is open.
+        let project = try makeProject(sizes: ["iphone-6.3", "iphone-duo-tabletop", "iphone-duo-outer"], languages: ["en-US"], shotNames: ["01_Home"])
+        let shell = makeShell(shotNames: ["01_Home"])
+        let prompts = PosePrompts()
+        let result = try pipeline(project, shell: shell, poseChange: { prompts.record($0, shell); return true }).run(filter: RunFilter())
+        #expect(result.succeeded, "\(result.failures) \(result.issues)")
+        #expect(prompts.all.count == 1)
+        #expect(prompts.all.first?.message.contains("Close the iPhone Duo") == true)
+        #expect(prompts.all.first?.testRunsBefore == 2)
+
+        let noTerminal = try pipeline(project, shell: makeShell(shotNames: ["01_Home"])).run(filter: RunFilter())
+        #expect(noTerminal.failures.first?.contains("closed for iphone-duo-outer") == true)
     }
 
     @Test func twoDuoPosesWaitForTheTabletopOnce() throws {
