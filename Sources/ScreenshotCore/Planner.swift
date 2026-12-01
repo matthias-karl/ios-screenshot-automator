@@ -46,6 +46,8 @@ public enum PlanError: Error, Equatable, CustomStringConvertible {
     case unknownSize(String)
     case wrongPlatform(size: String, expected: Platform)
     case noSimulator(size: String, wanted: [PixelSize])
+    /// More than one simulator of the chosen device type is booted, so the one prepared by hand is unknown.
+    case severalBooted(size: String, type: String, names: [String])
 
     public var description: String {
         switch self {
@@ -57,6 +59,9 @@ public enum PlanError: Error, Equatable, CustomStringConvertible {
             let list = wanted.map { "\($0.width)×\($0.height)" }.joined(separator: ", ")
             return "No installed simulator has a display of \(list) (needed for \"\(size)\"). "
                 + "Install a matching runtime/device in Xcode; the tool never substitutes another size."
+        case .severalBooted(let size, let type, let names):
+            return "Several \(type) simulators are booted (\(names.joined(separator: ", "))), needed for \"\(size)\". "
+                + "Shut down the ones you do not want to use: the tool uses a booted simulator as it is (with its pose)."
         }
     }
 }
@@ -121,9 +126,15 @@ public enum Planner {
         guard let best = candidates.first else {
             throw PlanError.noSimulator(size: size.id, wanted: size.pixelSizes)
         }
-        let simulator = catalog.simulators
-            .filter { $0.deviceTypeIdentifier == best.type.identifier }
-            .max { $0.runtimeIdentifier.compare($1.runtimeIdentifier, options: .numeric) == .orderedAscending }!
+        // A booted simulator wins: it may have been prepared by hand (the iPhone Duo's pose is set in DeviceHub).
+        // Only without one the highest runtime is used.
+        let ofType = catalog.simulators.filter { $0.deviceTypeIdentifier == best.type.identifier }
+        let booted = ofType.filter(\.isBooted)
+        if booted.count > 1 {
+            throw PlanError.severalBooted(size: size.id, type: best.type.name, names: booted.map(\.name).sorted { $0.localizedStandardCompare($1) == .orderedAscending })
+        }
+        let simulator = booted.first
+            ?? ofType.max { $0.runtimeIdentifier.compare($1.runtimeIdentifier, options: .numeric) == .orderedAscending }!
         return Choice(type: best.type, display: best.display, simulator: simulator)
     }
 }

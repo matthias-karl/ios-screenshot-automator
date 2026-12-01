@@ -297,6 +297,17 @@ import Testing
         #expect(result.succeeded, "\(result.failures) \(result.issues)")
     }
 
+    // MARK: sizes
+
+    @Test func sizeTableNamesTheBootedSimulatorAndTwoBootedOnes() {
+        func row(_ booted: Set<String>) -> String? {
+            Pipeline.sizeTable(catalog: PlannerTests.duoCatalog(booted: booted)).first { $0.id == "iphone-duo-tabletop" }?.simulator
+        }
+        #expect(row(["Plantner Duo Check"]) == "Plantner Duo Check (iOS-27-1, booted)")
+        #expect(row([]) == "iPhone Duo (iOS-27-1)")
+        #expect(row(["iPhone Duo", "Plantner Duo Check"])?.contains("iPhone Duo, Plantner Duo Check") == true)
+    }
+
     // MARK: check
 
     @Test func checkNamesTheSizeWithoutInstalledSimulator() throws {

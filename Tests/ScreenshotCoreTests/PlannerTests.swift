@@ -48,6 +48,18 @@ import Testing
         return DeviceCatalog(deviceTypes: types, simulators: sims)
     }
 
+    /// Two simulators of the type "iPhone Duo" with the same runtime, like a second one created by hand.
+    static func duoCatalog(booted: Set<String>) -> DeviceCatalog {
+        var catalog = catalog()
+        catalog.simulators.removeAll { $0.deviceTypeIdentifier == "type.iPhone Duo" }
+        for name in ["iPhone Duo", "Plantner Duo Check"] {
+            catalog.simulators.append(Simulator(
+                udid: "UDID-\(name)", name: name, deviceTypeIdentifier: "type.iPhone Duo",
+                runtimeIdentifier: "com.apple.CoreSimulator.SimRuntime.iOS-27-1", isBooted: booted.contains(name)))
+        }
+        return catalog
+    }
+
     static func config(
         platform: Platform = .iOS, sizes: [String], languages: [String] = ["de-DE", "en-US"],
         appearances: [Appearance] = [.light], landscape: [String] = []
@@ -71,6 +83,35 @@ import Testing
         // Highest runtime of the chosen type.
         #expect(runs[0].simulator?.runtimeIdentifier.hasSuffix("iOS-27-1") == true)
         #expect(runs[0].display?.pixelSize == PixelSize(width: 1206, height: 2622))
+    }
+
+    @Test func bootedSimulatorOfTheChosenTypeWins() throws {
+        // The pose is set on the booted one; capturing on the other Duo would miss it.
+        for booted in ["iPhone Duo", "Plantner Duo Check"] {
+            let runs = try plan(Self.config(sizes: ["iphone-duo-tabletop"], languages: ["en-US"]),
+                                catalog: Self.duoCatalog(booted: [booted]))
+            #expect(runs.first?.simulator?.name == booted)
+        }
+    }
+
+    @Test func bootedSimulatorBeatsANewerRuntime() throws {
+        var catalog = Self.catalog()
+        catalog.simulators = catalog.simulators.map { sim in
+            var sim = sim
+            if sim.name == "iPhone 18 Pro" { sim.isBooted = sim.runtimeIdentifier.hasSuffix("iOS-27-0") }
+            return sim
+        }
+        let runs = try plan(Self.config(sizes: ["iphone-6.3"], languages: ["en-US"]), catalog: catalog)
+        #expect(runs.first?.simulator?.runtimeIdentifier.hasSuffix("iOS-27-0") == true)
+    }
+
+    @Test func twoBootedSimulatorsOfTheChosenTypeAreAnError() {
+        #expect(throws: PlanError.severalBooted(size: "iphone-duo-tabletop", type: "iPhone Duo", names: ["iPhone Duo", "Plantner Duo Check"])) {
+            try plan(Self.config(sizes: ["iphone-duo-tabletop"], languages: ["en-US"]),
+                     catalog: Self.duoCatalog(booted: ["iPhone Duo", "Plantner Duo Check"]))
+        }
+        let message = PlanError.severalBooted(size: "iphone-duo-tabletop", type: "iPhone Duo", names: ["iPhone Duo", "Plantner Duo Check"]).description
+        #expect(message.contains("iPhone Duo, Plantner Duo Check") && message.contains("Shut down"))
     }
 
     @Test func duoSizesShareOneSimulatorButDifferInDisplay() throws {

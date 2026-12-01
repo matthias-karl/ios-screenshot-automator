@@ -136,9 +136,15 @@ public struct Pipeline: Sendable {
             var simulator: String?
             if size.platform == .macOS {
                 simulator = "macOS (no simulator)"
-            } else if let choice = try? Planner.pick(size: size, catalog: catalog) {
-                let runtime = choice.simulator.runtimeIdentifier.split(separator: ".").last.map(String.init) ?? ""
-                simulator = "\(choice.type.name) (\(runtime))"
+            } else {
+                do {
+                    if let choice = try Planner.pick(size: size, catalog: catalog) {
+                        let runtime = choice.simulator.runtimeIdentifier.split(separator: ".").last.map(String.init) ?? ""
+                        simulator = "\(choice.simulator.name) (\(runtime)\(choice.simulator.isBooted ? ", booted" : ""))"
+                    }
+                } catch let error as PlanError {
+                    if case .severalBooted = error { simulator = error.description }
+                } catch {}
             }
             return SizeRow(id: size.id, label: size.label, required: size.requiredWithinFamily,
                            pixelSizes: size.pixelSizes, simulator: simulator)
