@@ -140,11 +140,11 @@ public struct Runner: Sendable {
 
         var environment = [
             "TEST_RUNNER_SA2_DISPLAY": run.display?.name ?? "primary",
-            // Only the primary display is rotated: the opened iPhone Duo already shows its inner display in landscape.
+            // Only the primary display is rotated: an iPhone Duo opened flat and held upright shows its inner display in landscape.
             "TEST_RUNNER_SA2_LANDSCAPE": run.landscape && (run.display?.name ?? "primary") == "primary" ? "1" : "0",
             "TEST_RUNNER_SA2_APPEARANCE": run.appearance.rawValue,
         ]
-        // Lets `shot()` refuse a capture in the wrong pose instead of producing a wrong image.
+        // `launch()` folds the Duo for it, and `shot()` refuses a capture in the wrong pose instead of producing a wrong image.
         if let pose = run.size.pose { environment["TEST_RUNNER_SA2_POSE"] = pose.rawValue }
         var result = try shell.run("xcodebuild", arguments, environment: environment)
         if result.exitCode == Self.timeoutExitCode {
@@ -154,7 +154,7 @@ public struct Runner: Sendable {
             result = try shell.run("xcodebuild", arguments, environment: environment)
         }
         guard result.exitCode == 0 else {
-            throw RunnerError.testFailed(slug: run.slug, logTail: Self.logTail(result))
+            throw RunnerError.testFailed(slug: run.slug, logTail: Self.testLog(result))
         }
     }
 
@@ -206,6 +206,18 @@ public struct Runner: Sendable {
 
     static func simulatorPlatform(_ platform: Platform) -> String {
         platform == .macOS ? "macOS" : "\(platform.rawValue) Simulator"
+    }
+
+    /// The messages of the failed tests (`<file>:<line>: error: -[Class test] : message`), then the last 40 lines:
+    /// xcodebuild prints a lot after a failure, so the message is often not among them.
+    static func testLog(_ result: CommandResult) -> String {
+        var messages: [String] = []
+        for line in result.stdoutString.split(separator: "\n") {
+            guard let range = line.range(of: ": error: -[") else { continue }
+            let message = "-[" + line[range.upperBound...]
+            if !messages.contains(message) { messages.append(message) }
+        }
+        return (messages + [logTail(result)]).joined(separator: "\n")
     }
 
     /// The last 40 lines of the combined output.

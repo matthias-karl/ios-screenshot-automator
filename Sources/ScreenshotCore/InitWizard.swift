@@ -47,7 +47,8 @@ public enum InitWizard {
         let uiTarget = nonEmpty(prompt.ask(Question.uiTestTarget, default: uiDefault)) ?? uiDefault
 
         // 2. Sizes: required ones plus every size with an installed simulator (iOS sizes; other platforms are separate targets).
-        // Sizes that need a human to fold the device first (iPhone Duo inner, tabletop) are offered, but not preselected.
+        // Sizes that need the device unfolded (iPhone Duo inner, tabletop) are offered, but not preselected: the tabletop
+        // needs a human, and with an Xcode before 27.3 so does the inner display.
         let sizes = StoreSizes.all.filter { $0.platform == .iOS }
         let options = sizes.map { "\($0.id) — \($0.label)\($0.requiredWithinFamily ? " (required)" : "")" }
         var preselected = Set<Int>()

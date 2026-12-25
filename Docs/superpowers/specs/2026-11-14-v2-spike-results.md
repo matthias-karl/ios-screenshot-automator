@@ -99,3 +99,13 @@ Beim Ende-zu-Ende-Lauf (`Example/`, `screenshots run --size iphone-duo-tabletop`
 - Gegenproben: `--size iphone-duo-inner` in Tisch-Haltung scheitert mit „The iPhone Duo is not opened flat (it is in tabletop pose …)“; `iphone-duo-inner` und `iphone-duo-tabletop` zusammen ohne Terminal brechen vor der Aufnahme mit dem Hinweis ab, beide Größen nacheinander laufen zu lassen.
 
 Umsetzung: Größe `iphone-duo-tabletop` (Slot von `iphone-duo-inner`, gemeinsames Limit von 10 Bildern), Rahmenstil `tabletop3d` (Standard dort; Ansicht über `"tabletop": {"hingeAngle": 105, "yaw": -28, "pitch": 18}`), Haltungsprüfung in `shot()`, Pause zwischen zwei Haltungen in `screenshots run`.
+
+## Nachtrag: Xcode 27.3 (2026-12-25)
+
+Gemessen mit Xcode 27.3 (27C47), Simulator „iPhone Duo“, iOS 27.3. Überholt die Zeilen (b) und (c) oben:
+
+- **Gelenk per Test:** `XCUIDevice.shared.hinge?.angle` (`XCUIHinge`, Bogenmaß, neu in Xcode 27.3) klappt den Simulator auf (`.pi`) und zu (`0`). Direkt nach dem Setzen liest man noch den alten Winkel; die Haltung bleibt nach dem Test bestehen und geht beim Herunterfahren verloren. `simctl` und `devicectl` können es weiterhin nicht.
+- **Reihenfolge der Displays:** `XCUIScreen.screens[0]` ist jetzt das eingeschaltete Display. Ein Bild vom ausgeschalteten Display lässt den Test scheitern („Cannot screenshot inactive display“). Fenster und Display passen dadurch immer zusammen; die Haltungsprüfung liest deshalb zusätzlich den Gelenkwinkel.
+- **Ausrichtung:** Aufgeklappt und aufrecht gehalten (`.portrait`) ist das Innendisplay quer (951×669 pt), bei `.landscapeLeft`/`.landscapeRight` hochkant.
+- **Tisch-Haltung:** 128° allein genügt nicht, das Fenster bleibt quer. Sie wird weiter in DeviceHub eingestellt. `iphone-duo-tabletop` ist mit Xcode 27.3 nicht neu geprüft.
+- **SDK-Erkennung:** `canImport(XCUIAutomation, _version: 25517)`; 25517 ist die Modulversion aus Xcode 27.3.

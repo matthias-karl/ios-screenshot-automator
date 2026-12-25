@@ -187,6 +187,24 @@ import Testing
         }
     }
 
+    @Test func messagesOfFailedTestsComeBeforeTheLogTail() throws {
+        // What went wrong ("The iPhone Duo is not opened flat …") is often further up than the last 40 lines.
+        let (env, target) = try makeEnv()
+        let message = "-[DemoUITests.Screenshots testTabs] : The iPhone Duo is not opened flat"
+        let output = "/x/ScreenshotTestCase.swift:190: error: \(message)\n/x/ScreenshotTestCase.swift:190: error: \(message)\n"
+            + (1...100).map { "line \($0)" }.joined(separator: "\n")
+        env.fake.stub(prefix: ["xcodebuild", "test-without-building"], result: CommandResult(
+            exitCode: 65, stdout: Data(output.utf8), stderr: Data()))
+        do {
+            _ = try env.runner.capture(run(target))
+            Issue.record("expected an error")
+        } catch let RunnerError.testFailed(_, tail) {
+            #expect(tail.hasPrefix(message + "\n"))
+            #expect(tail.components(separatedBy: message).count == 2, "every message once")
+            #expect(tail.contains("line 100"))
+        }
+    }
+
     @Test func staleResultBundleIsRemovedBeforeTheRun() throws {
         let (env, target) = try makeEnv()
         let stale = env.workDir.appendingPathComponent("iphone-6.3_de-DE_light.xcresult")

@@ -40,7 +40,8 @@ public struct Pipeline: Sendable {
     private let poseChange: (@Sendable (String) -> Bool)?
 
     /// - Parameter poseChange: Shows the message and waits until someone has changed the iPhone Duo's pose
-    ///   (`true`) or gave up (`false`). `nil` when nobody can be asked (no terminal): a run that needs two poses then stops.
+    ///   (`true`) or gave up (`false`). `nil` when nobody can be asked (no terminal): a run that needs a second pose
+    ///   the tests cannot set then stops.
     public init(configURL: URL, shell: CommandRunning, log: @escaping @Sendable (String) -> Void,
                 poseChange: (@Sendable (String) -> Bool)? = nil) {
         self.init(configURL: configURL, shell: shell, log: log, poseChange: poseChange,
@@ -101,8 +102,9 @@ public struct Pipeline: Sendable {
         switch planRuns(config, filter: filter) {
         case .failure(let failure): return PipelineResult(failures: [failure.description])
         case .success(let runs):
-            if let problem = poseProblem(runs) { return PipelineResult(runs: runs, failures: [problem]) }
-            let outcome = captureRuns(runs, config: config, paths: paths)
+            let testsFold = testsFoldTheDuo(runs)
+            if let problem = poseProblem(runs, testsFold: testsFold) { return PipelineResult(runs: runs, failures: [problem]) }
+            let outcome = captureRuns(runs, config: config, paths: paths, testsFold: testsFold)
             return PipelineResult(runs: runs, failures: outcome.failures)
         }
     }
@@ -123,8 +125,9 @@ public struct Pipeline: Sendable {
         switch planRuns(config, filter: filter) {
         case .failure(let failure): return PipelineResult(failures: [failure.description])
         case .success(let runs):
-            if let problem = poseProblem(runs) { return PipelineResult(runs: runs, failures: [problem]) }
-            let outcome = captureRuns(runs, config: config, paths: paths)
+            let testsFold = testsFoldTheDuo(runs)
+            if let problem = poseProblem(runs, testsFold: testsFold) { return PipelineResult(runs: runs, failures: [problem]) }
+            let outcome = captureRuns(runs, config: config, paths: paths, testsFold: testsFold)
             return composeRuns(runs, config: config, filter: filter, paths: paths,
                                skipping: outcome.failedSlugs, previousFailures: outcome.failures)
         }
@@ -173,7 +176,16 @@ public struct Pipeline: Sendable {
 
     // MARK: Duo poses
 
-    /// The poses a human has to set, in the order the runs need them (one entry per change).
+    /// Whether the tests set the poses they can set (`Pose.hingeAngle`) themselves.
+    private func testsFoldTheDuo(_ runs: [CaptureRun]) -> Bool {
+        runs.contains { $0.size.pose != nil } && XcodeVersion.current(shell: shell)?.foldsTheDuo == true
+    }
+
+    private static func needsAHuman(_ pose: ShotProtocol.Pose, testsFold: Bool) -> Bool {
+        pose.hingeAngle == nil || !testsFold
+    }
+
+    /// The poses in the order the runs need them (one entry per change).
     private static func poseSequence(_ runs: [CaptureRun]) -> [(pose: ShotProtocol.Pose, size: String)] {
         var sequence: [(pose: ShotProtocol.Pose, size: String)] = []
         for run in runs {
@@ -184,9 +196,10 @@ public struct Pipeline: Sendable {
     }
 
     /// A run needing two poses can only continue if someone is there to fold the device in between.
-    private func poseProblem(_ runs: [CaptureRun]) -> String? {
+    /// The first pose can be set before the command.
+    private func poseProblem(_ runs: [CaptureRun], testsFold: Bool) -> String? {
         let sequence = Self.poseSequence(runs)
-        guard sequence.count > 1, poseChange == nil else { return nil }
+        guard poseChange == nil, sequence.dropFirst().contains(where: { Self.needsAHuman($0.pose, testsFold: testsFold) }) else { return nil }
         let needs = sequence.map { "\(Self.poseName($0.pose)) for \($0.size)" }.joined(separator: ", ")
         let commands = sequence.map { "`screenshots run --size \($0.size)`" }.joined(separator: ", then ")
         return "This run needs the iPhone Duo in \(sequence.count) poses (\(needs)), and someone has to change the pose in DeviceHub in between. "
@@ -212,7 +225,7 @@ public struct Pipeline: Sendable {
 
     // MARK: Capture
 
-    private func captureRuns(_ runs: [CaptureRun], config: Config, paths: Paths) -> (failures: [String], failedSlugs: Set<String>) {
+    private func captureRuns(_ runs: [CaptureRun], config: Config, paths: Paths, testsFold: Bool) -> (failures: [String], failedSlugs: Set<String>) {
         let runner = Runner(config: config, root: paths.root, workDir: paths.work, shell: shell, log: log)
         var failures: [String] = []
         var failedSlugs = Set<String>()
@@ -223,9 +236,11 @@ public struct Pipeline: Sendable {
 
         for run in runs {
             if let pose = run.size.pose {
-                if let current = currentPose, current != pose {
-                    // After one cancelled change nobody is asked again: the Duo stays in `current`, so only runs
-                    // needing another pose are skipped.
+                if !Self.needsAHuman(pose, testsFold: testsFold) {
+                    log("\(run.slug): the tests put the iPhone Duo into its pose (\(Self.poseName(pose))).")
+                } else if let current = currentPose, current != pose {
+                    // After one cancelled change nobody is asked again: only runs needing another pose that the
+                    // tests cannot set are skipped.
                     if poseCancelled || poseChange?(Self.poseInstruction(pose)) != true {
                         poseCancelled = true
                         failures.append("\(run.slug): skipped, the iPhone Duo was not \(Self.poseName(pose)).")

@@ -24,7 +24,7 @@ import Testing
         }
     }
 
-    @Test func duoPosesNeedAHumanInDeviceHub() {
+    @Test func duoSizesNameTheirPose() {
         #expect(StoreSizes.size(id: "iphone-duo-inner")?.pose == .flat)
         #expect(StoreSizes.size(id: "iphone-duo-outer")?.pose == .closed)
         #expect(StoreSizes.size(id: "iphone-6.3")?.pose == nil)

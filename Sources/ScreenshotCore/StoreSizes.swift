@@ -16,7 +16,7 @@ public struct StoreSize: Equatable, Sendable {
     public var slot: String
     /// Only the portrait pixel sizes are valid (no landscape variant).
     public var portraitOnly: Bool
-    /// A foldable pose a human has to set before the capture (`nil`: none).
+    /// The pose a foldable has to be in for the capture (`nil`: not a foldable).
     public var pose: ShotProtocol.Pose?
 
     public enum Family: String, CaseIterable, Sendable {
@@ -39,7 +39,7 @@ public struct StoreSize: Equatable, Sendable {
         self.pose = pose
     }
 
-    /// The Duo has to be unfolded by hand for this size (a freshly booted Duo is closed).
+    /// The Duo has to be unfolded for this size (a freshly booted Duo is closed).
     public var needsUnfolding: Bool { pose == .flat || pose == .tabletop }
 
     /// Pixel sizes a final image of this size may have.

@@ -20,8 +20,7 @@ public enum ShotProtocol {
         public static let pose = "SA2_POSE"
     }
 
-    /// iPhone Duo poses, set by a human in DeviceHub (a freshly booted Duo is closed). `shot()` refuses to capture
-    /// in another pose.
+    /// iPhone Duo poses (a freshly booted Duo is closed). `shot()` refuses to capture in another pose.
     public enum Pose: String, Sendable {
         /// Closed: the app runs on the outer display.
         case closed
@@ -29,15 +28,27 @@ public enum ShotProtocol {
         case flat
         /// Half open, standing on the table: the inner display shows the app in portrait, the fold runs across it.
         case tabletop
+
+        /// The hinge angle in radians `launch()` sets for this pose (Xcode 27.3 or later). `nil` for the tabletop: half
+        /// open alone is not enough, the device also has to stand on the table, and only DeviceHub can do that.
+        public var hingeAngle: CGFloat? {
+            switch self {
+            case .closed: return 0
+            case .flat: return .pi
+            case .tabletop: return nil
+            }
+        }
     }
 
     public enum Orientation: Sendable {
         case portrait, landscape
     }
 
-    /// How `launch()` turns the device before the app starts. Only the main display is turned: the inner display
-    /// of an iPhone Duo follows its pose. Without `SA2_LANDSCAPE` (a run started in Xcode) the device stays as it is.
-    public static func requestedOrientation(landscape: String?, display: String?) -> Orientation? {
+    /// How `launch()` turns the device before the app starts. An iPhone Duo opened flat is held upright, which makes
+    /// its inner display landscape; in tabletop pose the inner display follows the pose.
+    /// Without `SA2_LANDSCAPE` (a run started in Xcode) the device stays as it is.
+    public static func requestedOrientation(landscape: String?, display: String?, pose: Pose? = nil) -> Orientation? {
+        if landscape != nil, pose == .flat { return .portrait }
         switch landscape {
         case "1": return .landscape
         case "0": return (display ?? "primary") == "primary" ? .portrait : nil
@@ -55,10 +66,13 @@ public enum ShotProtocol {
     public struct DisplayCheck: Sendable {
         public var window: CGSize
         public var screen: CGSize
+        /// The iPhone Duo's hinge in radians; `nil` when it cannot be read (an Xcode before 27.3).
+        public var hingeAngle: CGFloat?
 
-        public init(window: CGSize, screen: CGSize) {
+        public init(window: CGSize, screen: CGSize, hingeAngle: CGFloat? = nil) {
             self.window = window
             self.screen = screen
+            self.hingeAngle = hingeAngle
         }
 
         public var appIsOnDisplay: Bool {
@@ -67,8 +81,18 @@ public enum ShotProtocol {
 
         public var isPortrait: Bool { window.height > window.width }
 
+        /// The pose the hinge is in; `nil` when it cannot be read. Half open counts as tabletop, whichever way it stands.
+        private var hingePose: Pose? {
+            guard let hingeAngle else { return nil }
+            let tolerance: CGFloat = 0.05
+            if hingeAngle < tolerance { return .closed }
+            return hingeAngle > .pi - tolerance ? .flat : .tabletop
+        }
+
+        /// Since Xcode 27.3 `screen` is always the display the app runs on; then only the hinge tells the poses apart.
         public func fits(_ pose: Pose?) -> Bool {
             guard appIsOnDisplay else { return false }
+            if let pose, let hingePose, pose != hingePose { return false }
             switch pose {
             case .tabletop: return isPortrait
             case .flat: return !isPortrait
@@ -80,19 +104,34 @@ public enum ShotProtocol {
         public func problem(display name: String, pose: Pose?) -> String? {
             guard !fits(pose) else { return nil }
             let sizes = "window \(Int(window.width))×\(Int(window.height)) pt, display \(Int(screen.width))×\(Int(screen.height)) pt"
-            let elsewhere = "the app is not on display \"\(name)\""
+            let now = "\(state(display: name)); \(sizes)"
             switch pose {
             case .closed:
-                return "The iPhone Duo is not closed (\(elsewhere); \(sizes)). Close it in DeviceHub, then run again."
+                return "The iPhone Duo is not closed (\(now)). \(advice("Close it"))"
             case .tabletop:
-                let now = appIsOnDisplay ? "it is opened flat" : elsewhere
-                return "The iPhone Duo is not in tabletop pose (\(now); \(sizes)). Set it to the tabletop pose in DeviceHub (preset \"Tabletop\"), then run again."
+                return "The iPhone Duo is not in tabletop pose (\(now)). Set it to the tabletop pose in DeviceHub (preset \"Tabletop\"), then run again."
             case .flat:
-                let now = appIsOnDisplay ? "it is in tabletop pose" : elsewhere
-                return "The iPhone Duo is not opened flat (\(now); \(sizes)). Open it flat in DeviceHub, then run again."
+                return "The iPhone Duo is not opened flat (\(now)). \(advice("Open it flat"))"
             case nil:
                 return "The app is not running on display \"\(name)\" (\(sizes)). Check the device's pose in DeviceHub."
             }
+        }
+
+        private func state(display name: String) -> String {
+            guard appIsOnDisplay else { return "the app is not on display \"\(name)\"" }
+            switch hingePose {
+            case .closed: return "it is closed"
+            case .flat: return isPortrait ? "it is opened flat, but the app is in portrait" : "it is opened flat"
+            case .tabletop: return "it is half open at \(Int(((hingeAngle ?? 0) * 180 / .pi).rounded()))°"
+            case nil: return isPortrait ? "it is in tabletop pose" : "it is opened flat"
+            }
+        }
+
+        /// What to do about a pose the tests set themselves, if this Xcode lets them.
+        private func advice(_ action: String) -> String {
+            hingeAngle == nil
+                ? "\(action) in DeviceHub, then run again. Only tests built with Xcode 27.3 or later fold it themselves."
+                : "The tests could not fold it. Shut the simulator down, then run again."
         }
     }
 
@@ -144,6 +183,14 @@ public enum ShotProtocol {
         let digits = name.dropFirst(prefix.count)
         guard !digits.isEmpty, digits.unicodeScalars.allSatisfy({ $0 >= "0" && $0 <= "9" }) else { return nil }
         return Int(digits)
+    }
+
+    /// Index into `XCUIScreen.screens` of the display to capture. Since Xcode 27.3 (`activeFirst`) a device with two
+    /// displays lists the one that is switched on first, whatever its name; `DisplayCheck` then tells whether the
+    /// device is in the right pose.
+    public static func captureIndex(forDisplay name: String, screenCount: Int, activeFirst: Bool) -> Int? {
+        guard let index = screenIndex(forDisplay: name) else { return nil }
+        return activeFirst && index < screenCount ? 0 : index
     }
 
     // MARK: - Helpers

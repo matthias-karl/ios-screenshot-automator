@@ -56,7 +56,7 @@ var commandTimeout: TimeInterval {
 }
 
 func makePipeline(_ options: GlobalOptions) -> Pipeline {
-    // Changing the iPhone Duo's pose needs a human: only ask when someone can answer in the terminal.
+    // Some poses of the iPhone Duo need a human: only ask when someone can answer in the terminal.
     var poseChange: (@Sendable (String) -> Bool)?
     if isatty(STDIN_FILENO) == 1 {
         poseChange = { message in
@@ -157,7 +157,7 @@ struct Init: ParsableCommand {
     @Option(name: .customLong("ui-tests"), help: "UI-test target that gets Screenshots.swift.")
     var uiTests: String?
 
-    @Option(name: .customLong("size"), help: "iOS size ID (repeatable; default: required sizes plus every installed one that needs no folding by hand).")
+    @Option(name: .customLong("size"), help: "iOS size ID (repeatable; default: required sizes plus every installed one that needs no unfolding).")
     var sizes: [String] = []
 
     @Option(name: .customLong("language"), help: "App Store language code (repeatable; default en-US).")

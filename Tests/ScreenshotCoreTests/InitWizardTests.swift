@@ -70,7 +70,7 @@ final class ScriptedPrompt: Prompting, @unchecked Sendable {
         let selected = Set(try #require(scripted.preselections.first).map { options[$0] })
         func chosen(_ id: String) -> Bool { selected.contains { $0.contains(id) } }
         #expect(chosen("iphone-6.3") && chosen("iphone-6.9") && chosen("iphone-duo-outer"))
-        // Installed, but a human has to unfold the Duo first.
+        // Installed, but the Duo has to be unfolded first.
         #expect(options.contains { $0.contains("iphone-duo-tabletop") })
         #expect(!chosen("iphone-duo-inner") && !chosen("iphone-duo-tabletop"))
         #expect(chosen("ipad-13"))             // required, even though no simulator is installed

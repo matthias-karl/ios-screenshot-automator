@@ -68,10 +68,61 @@ import Testing
         // A simulator left in landscape must come back to portrait for portrait sizes.
         #expect(ShotProtocol.requestedOrientation(landscape: "0", display: "primary") == .portrait)
         #expect(ShotProtocol.requestedOrientation(landscape: "0", display: nil) == .portrait)
-        // The Duo's inner display follows its pose.
-        #expect(ShotProtocol.requestedOrientation(landscape: "0", display: "primary-1") == nil)
+        // The Duo's inner display in tabletop pose follows the pose.
+        #expect(ShotProtocol.requestedOrientation(landscape: "0", display: "primary-1", pose: .tabletop) == nil)
         // Run from Xcode without the tool: leave the device alone.
         #expect(ShotProtocol.requestedOrientation(landscape: nil, display: "primary") == nil)
+    }
+
+    @Test func openedDuoIsHeldUpright() {
+        // Opened flat the inner display is landscape while the device is upright; a Duo still turned from an earlier run shows it in portrait.
+        #expect(ShotProtocol.requestedOrientation(landscape: "0", display: "primary-1", pose: .flat) == .portrait)
+        #expect(ShotProtocol.requestedOrientation(landscape: "1", display: "primary-1", pose: .flat) == .portrait)
+        #expect(ShotProtocol.requestedOrientation(landscape: nil, display: "primary-1", pose: .flat) == nil)
+    }
+
+    @Test func testsFoldTheDuoExceptForTheTabletop() {
+        #expect(ShotProtocol.Pose.closed.hingeAngle == 0)
+        #expect(ShotProtocol.Pose.flat.hingeAngle == .pi)
+        #expect(ShotProtocol.Pose.tabletop.hingeAngle == nil)
+    }
+
+    @Test func openedDuoIsNotTakenForAClosedOne() throws {
+        // Since Xcode 27.3 the first screen is the one the app runs on, so window and display always agree: only the hinge tells.
+        let inner = CGSize(width: 951, height: 669), outer = CGSize(width: 466, height: 678)
+        let opened = ShotProtocol.DisplayCheck(window: inner, screen: inner, hingeAngle: .pi)
+        #expect(!opened.fits(.closed))
+        #expect(opened.fits(.flat))
+        #expect(try #require(opened.problem(display: "primary", pose: .closed)).contains("not closed (it is opened flat"))
+        let closed = ShotProtocol.DisplayCheck(window: outer, screen: outer, hingeAngle: 0)
+        #expect(closed.fits(.closed))
+        #expect(!closed.fits(.tabletop))
+        #expect(try #require(closed.problem(display: "primary-1", pose: .flat)).contains("not opened flat (it is closed"))
+    }
+
+    @Test func halfOpenIsNeitherFlatNorClosed() throws {
+        let landscape = CGSize(width: 951, height: 669), portrait = CGSize(width: 669, height: 951)
+        // 128° without the tabletop orientation: still landscape, but not flat.
+        let half = ShotProtocol.DisplayCheck(window: landscape, screen: landscape, hingeAngle: 128 * .pi / 180)
+        #expect(!half.fits(.flat))
+        #expect(!half.fits(.closed))
+        #expect(!half.fits(.tabletop))
+        #expect(try #require(half.problem(display: "primary-1", pose: .flat)).contains("half open at 128°"))
+        #expect(ShotProtocol.DisplayCheck(window: portrait, screen: portrait, hingeAngle: 128 * .pi / 180).fits(.tabletop))
+    }
+
+    @Test func wrongPoseSaysWhoHasToFold() throws {
+        let outer = CGSize(width: 466, height: 678), inner = CGSize(width: 669, height: 951)
+        // No hinge angle: built with an Xcode that cannot fold the Duo.
+        let olderXcode = try #require(ShotProtocol.DisplayCheck(window: outer, screen: inner).problem(display: "primary-1", pose: .flat))
+        #expect(olderXcode.contains("Xcode 27.3"))
+        #expect(olderXcode.contains("DeviceHub"))
+        let didNotFollow = try #require(ShotProtocol.DisplayCheck(window: outer, screen: outer, hingeAngle: 0).problem(display: "primary-1", pose: .flat))
+        #expect(!didNotFollow.contains("DeviceHub"))
+        #expect(didNotFollow.contains("Shut the simulator down"))
+        // The tabletop is set by a human with every Xcode.
+        let tabletop = try #require(ShotProtocol.DisplayCheck(window: outer, screen: outer, hingeAngle: 0).problem(display: "primary-1", pose: .tabletop))
+        #expect(tabletop.contains("DeviceHub"))
     }
 
     @Test func validatesShotNames() {
@@ -87,6 +138,16 @@ import Testing
         #expect(ShotProtocol.screenIndex(forDisplay: "primary") == 0)
         #expect(ShotProtocol.screenIndex(forDisplay: "primary-1") == 1)
         #expect(ShotProtocol.screenIndex(forDisplay: "primary-12") == 12)
+    }
+
+    @Test func activeDisplayComesFirstSinceXcode273() {
+        #expect(ShotProtocol.captureIndex(forDisplay: "primary-1", screenCount: 2, activeFirst: true) == 0)
+        #expect(ShotProtocol.captureIndex(forDisplay: "primary", screenCount: 2, activeFirst: true) == 0)
+        // Older Xcode: in the order of the device profile.
+        #expect(ShotProtocol.captureIndex(forDisplay: "primary-1", screenCount: 2, activeFirst: false) == 1)
+        // A second display on a device with one stays out of range, so that `shot()` reports it.
+        #expect(ShotProtocol.captureIndex(forDisplay: "primary-1", screenCount: 1, activeFirst: true) == 1)
+        #expect(ShotProtocol.captureIndex(forDisplay: "external-0", screenCount: 2, activeFirst: true) == nil)
     }
 
     @Test func unknownNamesHaveNoIndex() {

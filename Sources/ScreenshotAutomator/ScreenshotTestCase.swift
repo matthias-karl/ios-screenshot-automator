@@ -38,6 +38,14 @@ open class ScreenshotTestCase: XCTestCase {
         continueAfterFailure = true
     }
 
+    #if os(iOS)
+    /// Closes an iPhone Duo the tests have opened, also after a failed test. A pose set by a human stays.
+    open override class func tearDown() {
+        if pose == .flat { DuoHinge.fold(to: 0) }
+        super.tearDown()
+    }
+    #endif
+
     /// Launches the app with the standard arguments plus `extraArguments`.
     public func launch(extraArguments: [String] = [], environment: [String: String] = [:]) {
         let app = XCUIApplication()
@@ -46,8 +54,9 @@ open class ScreenshotTestCase: XCTestCase {
 
         let env = ProcessInfo.processInfo.environment
         #if os(iOS)
+        if let angle = Self.pose?.hingeAngle { DuoHinge.fold(to: angle) }
         // Also back to portrait: a booted simulator may still be in landscape from an earlier run.
-        switch ShotProtocol.requestedOrientation(landscape: env[ShotProtocol.Env.landscape], display: env[ShotProtocol.Env.display]) {
+        switch ShotProtocol.requestedOrientation(landscape: env[ShotProtocol.Env.landscape], display: env[ShotProtocol.Env.display], pose: Self.pose) {
         case .landscape: XCUIDevice.shared.orientation = .landscapeLeft
         case .portrait: XCUIDevice.shared.orientation = .portrait
         case nil: break
@@ -151,41 +160,51 @@ open class ScreenshotTestCase: XCTestCase {
     #endif
 
     #if !os(macOS) && !os(watchOS)
-    /// The screen to capture: the one named by `SA2_DISPLAY` (`primary` = first screen, `primary-1` = second …).
+    /// The screen to capture: the one named by `SA2_DISPLAY` (`primary` = first display, `primary-1` = second …).
     /// Devices with two displays (iPhone Duo) list both in `XCUIScreen.screens`.
     private func targetScreen(file: StaticString, line: UInt) -> XCUIScreen? {
-        let screens = XCUIScreen.screens
         let name = ProcessInfo.processInfo.environment[ShotProtocol.Env.display] ?? "primary"
-        guard let index = ShotProtocol.screenIndex(forDisplay: name) else {
+        let count = XCUIScreen.screens.count
+        guard let index = ShotProtocol.captureIndex(forDisplay: name, screenCount: count, activeFirst: Self.activeScreenIsFirst) else {
             XCTFail("Unknown display \"\(name)\" in \(ShotProtocol.Env.display).", file: file, line: line)
             return nil
         }
-        guard index < screens.count else {
-            XCTFail("Display \"\(name)\" requested, but the device has only \(screens.count) screen(s).", file: file, line: line)
+        guard index < count else {
+            XCTFail("Display \"\(name)\" requested, but the device has only \(count) screen(s).", file: file, line: line)
             return nil
         }
-        if ShotProtocol.needsDisplayCheck(screenCount: screens.count) {
+        if ShotProtocol.needsDisplayCheck(screenCount: count) {
             // On a device with two displays the app runs on one, the other stays dark (the outer display of an
             // opened iPhone Duo, the inner one of a closed Duo): refuse a black image on either. The inner display
             // is landscape when opened flat and portrait in tabletop pose; refuse the wrong pose as well.
             let pose = Self.pose
-            var check = displayCheck(screens[index])
+            var check = displayCheck(index)
             let deadline = Date().addingTimeInterval(Self.poseTimeout)
             while !check.fits(pose), Date() < deadline {
                 Thread.sleep(forTimeInterval: 0.25)
-                check = displayCheck(screens[index])
+                check = displayCheck(index)
             }
             if let problem = check.problem(display: name, pose: pose) {
                 XCTFail(problem, file: file, line: line)
                 return nil
             }
         }
-        return screens[index]
+        return XCUIScreen.screens[index]
     }
 
-    private func displayCheck(_ screen: XCUIScreen) -> ShotProtocol.DisplayCheck {
-        ShotProtocol.DisplayCheck(window: app.windows.firstMatch.frame.size, screen: screen.screenshot().image.size)
+    /// Asks for the screens anew each time: their order changes when the device is folded.
+    private func displayCheck(_ index: Int) -> ShotProtocol.DisplayCheck {
+        ShotProtocol.DisplayCheck(window: app.windows.firstMatch.frame.size,
+                                  screen: XCUIScreen.screens[index].screenshot().image.size, hingeAngle: Self.hingeAngle)
     }
+
+    #if os(iOS)
+    private static var activeScreenIsFirst: Bool { DuoHinge.activeScreenIsFirst }
+    private static var hingeAngle: CGFloat? { DuoHinge.angle }
+    #else
+    private static let activeScreenIsFirst = false
+    private static let hingeAngle: CGFloat? = nil
+    #endif
     #endif
 
     // MARK: - System dialogs
