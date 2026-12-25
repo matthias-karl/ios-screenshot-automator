@@ -260,12 +260,18 @@ import Testing
         return shell
     }
 
-    @Test func innerAndOuterDisplayRunWithoutAHumanSinceXcode273() throws {
-        let project = try makeProject(sizes: ["iphone-6.3", "iphone-duo-inner", "iphone-duo-outer"], languages: ["en-US"],
+    @Test func everyDuoPoseRunsWithoutAHumanSinceXcode273() throws {
+        let project = try makeProject(sizes: ["iphone-6.3", "iphone-duo-inner", "iphone-duo-tabletop", "iphone-duo-outer"], languages: ["en-US"],
                                       shotNames: ["01_Home"], landscape: ["iphone-duo-inner"])
-        let result = try pipeline(project, shell: makeFoldingShell()).run(filter: RunFilter())
-        #expect(result.succeeded, "\(result.failures) \(result.issues)")
-        #expect(result.finalFiles.count == 3)
+        let noTerminal = try pipeline(project, shell: makeFoldingShell()).run(filter: RunFilter())
+        #expect(noTerminal.succeeded, "\(noTerminal.failures) \(noTerminal.issues)")
+        #expect(noTerminal.finalFiles.count == 4)
+
+        let shell = makeFoldingShell()
+        let prompts = PosePrompts()
+        let inTerminal = try pipeline(project, shell: shell, poseChange: { prompts.record($0, shell); return true }).run(filter: RunFilter())
+        #expect(inTerminal.succeeded, "\(inTerminal.failures) \(inTerminal.issues)")
+        #expect(prompts.all.isEmpty)
     }
 
     @Test func olderXcodeStillNeedsAHumanForBothDisplays() throws {
@@ -275,34 +281,6 @@ import Testing
         shell.stub(prefix: ["xcodebuild", "-version"], result: .ok("Xcode 27.2\nBuild version 27B52\n"))
         let result = try pipeline(project, shell: shell).run(filter: RunFilter())
         #expect(result.failures.first?.contains("in 2 poses") == true)
-    }
-
-    @Test func tabletopAfterAnotherPoseStillNeedsAHuman() throws {
-        let project = try makeProject(sizes: Self.duoPoses, languages: ["en-US"], shotNames: ["01_Home"], landscape: ["iphone-duo-inner"])
-        let noTerminal = try pipeline(project, shell: makeFoldingShell()).run(filter: RunFilter())
-        #expect(noTerminal.failures.first?.contains("in 2 poses") == true)
-
-        let shell = makeFoldingShell()
-        let prompts = PosePrompts()
-        let result = try pipeline(project, shell: shell, poseChange: { prompts.record($0, shell); return true }).run(filter: RunFilter())
-        #expect(result.succeeded, "\(result.failures) \(result.issues)")
-        #expect(prompts.all.count == 1)
-        #expect(prompts.all.first?.message.contains("tabletop") == true)
-    }
-
-    @Test func afterTheTabletopTheTestsFoldTheDuo() throws {
-        // The tabletop was set before the command; the outer display after it needs nobody.
-        let project = try makeProject(sizes: ["iphone-6.3", "iphone-duo-tabletop", "iphone-duo-outer"], languages: ["en-US"], shotNames: ["01_Home"])
-        let result = try pipeline(project, shell: makeFoldingShell()).run(filter: RunFilter())
-        #expect(result.succeeded, "\(result.failures) \(result.issues)")
-    }
-
-    @Test func cancelledTabletopDoesNotSkipPosesTheTestsSet() throws {
-        let project = try makeProject(sizes: ["iphone-6.3", "iphone-duo-inner", "iphone-duo-tabletop", "iphone-duo-outer"], languages: ["en-US"],
-                                      shotNames: ["01_Home"], landscape: ["iphone-duo-inner"])
-        let result = try pipeline(project, shell: makeFoldingShell(), poseChange: { _ in false }).run(filter: RunFilter())
-        #expect(result.failures.filter { $0.contains("skipped") } == ["iphone-duo-tabletop_en-US_light: skipped, the iPhone Duo was not in tabletop pose."])
-        #expect(FileManager.default.fileExists(atPath: project.final.appendingPathComponent("en-US/iphone-duo-outer_01_Home.png").path))
     }
 
     static func captureRun(_ id: String, display: String = "primary", landscape: Bool = false) -> CaptureRun {

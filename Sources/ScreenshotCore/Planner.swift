@@ -142,7 +142,7 @@ public enum Planner {
         guard let best = candidates.first else {
             throw PlanError.noSimulator(size: size.id, wanted: size.pixelSizes)
         }
-        // A booted simulator wins: it may have been prepared by hand (the iPhone Duo's tabletop pose is set in DeviceHub).
+        // A booted simulator wins: it may have been prepared by hand (before Xcode 27.3 the iPhone Duo is folded in DeviceHub).
         // Only without one the highest runtime is used.
         let ofType = catalog.simulators.filter { $0.deviceTypeIdentifier == best.type.identifier }
         let booted = ofType.filter(\.isBooted)

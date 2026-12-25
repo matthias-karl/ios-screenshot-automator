@@ -39,9 +39,9 @@ open class ScreenshotTestCase: XCTestCase {
     }
 
     #if os(iOS)
-    /// Closes an iPhone Duo the tests have opened, also after a failed test. A pose set by a human stays.
+    /// Closes an iPhone Duo the tests have opened, also after a failed test. A pose set by a human (Xcode before 27.3) stays.
     open override class func tearDown() {
-        if pose == .flat { DuoHinge.fold(to: 0) }
+        if pose != nil { DuoHinge.fold(to: ShotProtocol.Pose.closed.hingeAngle) }
         super.tearDown()
     }
     #endif
@@ -54,9 +54,10 @@ open class ScreenshotTestCase: XCTestCase {
 
         let env = ProcessInfo.processInfo.environment
         #if os(iOS)
-        if let angle = Self.pose?.hingeAngle { DuoHinge.fold(to: angle) }
+        if let pose = Self.pose { DuoHinge.fold(to: pose.hingeAngle) }
         // Also back to portrait: a booted simulator may still be in landscape from an earlier run.
-        switch ShotProtocol.requestedOrientation(landscape: env[ShotProtocol.Env.landscape], display: env[ShotProtocol.Env.display], pose: Self.pose) {
+        switch ShotProtocol.requestedOrientation(landscape: env[ShotProtocol.Env.landscape], display: env[ShotProtocol.Env.display],
+                                                 pose: Self.pose, testsFold: DuoHinge.isAvailable) {
         case .landscape: XCUIDevice.shared.orientation = .landscapeLeft
         case .portrait: XCUIDevice.shared.orientation = .portrait
         case nil: break
@@ -136,13 +137,13 @@ open class ScreenshotTestCase: XCTestCase {
     /// `pngRepresentation` is the raw framebuffer, which is not always upright on the iPhone Duo's inner display:
     /// - Opened flat it is a portrait bitmap with landscape content; the `UIImage` carries the 90° turn as its
     ///   orientation, and the image is redrawn with it.
-    /// - In tabletop pose `XCUIScreen` returns the display upside down but still reports `.up`
-    ///   (Xcode 27.1, iOS 27.1; `simctl io screenshot` and DeviceHub show it upright). It is turned by 180° here.
-    ///   Should XCTest report the turn one day, the orientation is no longer `.up` and the first rule applies.
+    /// - In tabletop pose `XCUIScreen` returned the display upside down before Xcode 27.3 but still reported `.up`
+    ///   (27.1; `simctl io screenshot` and DeviceHub show it upright). It is turned by 180° here.
+    ///   Since 27.3 the reported orientation is right, and the first rule covers every turn.
     /// Every other screenshot is the framebuffer as it is.
     private static func uprightPNG(_ screenshot: XCUIScreenshot, pose: ShotProtocol.Pose?) -> Data {
         let image = screenshot.image
-        let upsideDown = pose == .tabletop && image.imageOrientation == .up
+        let upsideDown = ShotProtocol.isUpsideDown(pose: pose, reportedUp: image.imageOrientation == .up, testsFold: testsFold)
         guard image.imageOrientation != .up || upsideDown else { return screenshot.pngRepresentation }
         let format = UIGraphicsImageRendererFormat()
         format.scale = image.scale
@@ -199,9 +200,11 @@ open class ScreenshotTestCase: XCTestCase {
     }
 
     #if os(iOS)
+    private static let testsFold = DuoHinge.isAvailable
     private static var activeScreenIsFirst: Bool { DuoHinge.activeScreenIsFirst }
     private static var hingeAngle: CGFloat? { DuoHinge.angle }
     #else
+    private static let testsFold = false
     private static let activeScreenIsFirst = false
     private static let hingeAngle: CGFloat? = nil
     #endif

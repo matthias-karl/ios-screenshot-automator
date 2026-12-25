@@ -29,13 +29,13 @@ public enum ShotProtocol {
         /// Half open, standing on the table: the inner display shows the app in portrait, the fold runs across it.
         case tabletop
 
-        /// The hinge angle in radians `launch()` sets for this pose (Xcode 27.3 or later). `nil` for the tabletop: half
-        /// open alone is not enough, the device also has to stand on the table, and only DeviceHub can do that.
-        public var hingeAngle: CGFloat? {
+        /// The hinge angle in radians `launch()` sets for this pose (Xcode 27.3 or later). The tabletop has the angle of
+        /// DeviceHub's preset "Tabletop"; it also needs the device on its side (`requestedOrientation`).
+        public var hingeAngle: CGFloat {
             switch self {
             case .closed: return 0
             case .flat: return .pi
-            case .tabletop: return nil
+            case .tabletop: return 128 * .pi / 180
             }
         }
     }
@@ -45,15 +45,23 @@ public enum ShotProtocol {
     }
 
     /// How `launch()` turns the device before the app starts. An iPhone Duo opened flat is held upright, which makes
-    /// its inner display landscape; in tabletop pose the inner display follows the pose.
+    /// its inner display landscape. In tabletop pose it lies on its side, so that the fold runs across the portrait
+    /// inner display; a pose set by hand (`testsFold` is `false`) already includes that and is left alone.
     /// Without `SA2_LANDSCAPE` (a run started in Xcode) the device stays as it is.
-    public static func requestedOrientation(landscape: String?, display: String?, pose: Pose? = nil) -> Orientation? {
+    public static func requestedOrientation(landscape: String?, display: String?, pose: Pose? = nil, testsFold: Bool = false) -> Orientation? {
         if landscape != nil, pose == .flat { return .portrait }
+        if landscape != nil, pose == .tabletop { return testsFold ? .landscape : nil }
         switch landscape {
         case "1": return .landscape
         case "0": return (display ?? "primary") == "primary" ? .portrait : nil
         default: return nil
         }
+    }
+
+    /// Whether a screenshot is upside down although XCTest reports it as upright: the tabletop before Xcode 27.3
+    /// (seen with 27.1). Since 27.3 (`testsFold`) the reported orientation is right.
+    public static func isUpsideDown(pose: Pose?, reportedUp: Bool, testsFold: Bool) -> Bool {
+        pose == .tabletop && reportedUp && !testsFold
     }
 
     /// On a device with more than one display the app runs on only one of them, the others stay dark:
@@ -109,7 +117,7 @@ public enum ShotProtocol {
             case .closed:
                 return "The iPhone Duo is not closed (\(now)). \(advice("Close it"))"
             case .tabletop:
-                return "The iPhone Duo is not in tabletop pose (\(now)). Set it to the tabletop pose in DeviceHub (preset \"Tabletop\"), then run again."
+                return "The iPhone Duo is not in tabletop pose (\(now)). \(advice("Set the preset \"Tabletop\""))"
             case .flat:
                 return "The iPhone Duo is not opened flat (\(now)). \(advice("Open it flat"))"
             case nil:

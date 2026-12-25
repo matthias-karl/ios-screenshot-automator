@@ -176,13 +176,9 @@ public struct Pipeline: Sendable {
 
     // MARK: Duo poses
 
-    /// Whether the tests set the poses they can set (`Pose.hingeAngle`) themselves.
+    /// Whether the tests set the poses themselves. Otherwise a human has to, in DeviceHub.
     private func testsFoldTheDuo(_ runs: [CaptureRun]) -> Bool {
         runs.contains { $0.size.pose != nil } && XcodeVersion.current(shell: shell)?.foldsTheDuo == true
-    }
-
-    private static func needsAHuman(_ pose: ShotProtocol.Pose, testsFold: Bool) -> Bool {
-        pose.hingeAngle == nil || !testsFold
     }
 
     /// The poses in the order the runs need them (one entry per change).
@@ -199,7 +195,7 @@ public struct Pipeline: Sendable {
     /// The first pose can be set before the command.
     private func poseProblem(_ runs: [CaptureRun], testsFold: Bool) -> String? {
         let sequence = Self.poseSequence(runs)
-        guard poseChange == nil, sequence.dropFirst().contains(where: { Self.needsAHuman($0.pose, testsFold: testsFold) }) else { return nil }
+        guard poseChange == nil, !testsFold, sequence.count > 1 else { return nil }
         let needs = sequence.map { "\(Self.poseName($0.pose)) for \($0.size)" }.joined(separator: ", ")
         let commands = sequence.map { "`screenshots run --size \($0.size)`" }.joined(separator: ", then ")
         return "This run needs the iPhone Duo in \(sequence.count) poses (\(needs)), and someone has to change the pose in DeviceHub in between. "
@@ -236,11 +232,10 @@ public struct Pipeline: Sendable {
 
         for run in runs {
             if let pose = run.size.pose {
-                if !Self.needsAHuman(pose, testsFold: testsFold) {
+                if testsFold {
                     log("\(run.slug): the tests put the iPhone Duo into its pose (\(Self.poseName(pose))).")
                 } else if let current = currentPose, current != pose {
-                    // After one cancelled change nobody is asked again: only runs needing another pose that the
-                    // tests cannot set are skipped.
+                    // After one cancelled change nobody is asked again: only runs needing another pose are skipped.
                     if poseCancelled || poseChange?(Self.poseInstruction(pose)) != true {
                         poseCancelled = true
                         failures.append("\(run.slug): skipped, the iPhone Duo was not \(Self.poseName(pose)).")

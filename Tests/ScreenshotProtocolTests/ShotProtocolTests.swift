@@ -68,8 +68,6 @@ import Testing
         // A simulator left in landscape must come back to portrait for portrait sizes.
         #expect(ShotProtocol.requestedOrientation(landscape: "0", display: "primary") == .portrait)
         #expect(ShotProtocol.requestedOrientation(landscape: "0", display: nil) == .portrait)
-        // The Duo's inner display in tabletop pose follows the pose.
-        #expect(ShotProtocol.requestedOrientation(landscape: "0", display: "primary-1", pose: .tabletop) == nil)
         // Run from Xcode without the tool: leave the device alone.
         #expect(ShotProtocol.requestedOrientation(landscape: nil, display: "primary") == nil)
     }
@@ -81,10 +79,29 @@ import Testing
         #expect(ShotProtocol.requestedOrientation(landscape: nil, display: "primary-1", pose: .flat) == nil)
     }
 
-    @Test func testsFoldTheDuoExceptForTheTabletop() {
+    @Test func tabletopIsTurnedOnItsSideWhenTheTestsFoldTheDuo() {
+        // Half open and upright the fold runs down the middle (a book); on its side the device stands on the table.
+        #expect(ShotProtocol.requestedOrientation(landscape: "0", display: "primary-1", pose: .tabletop, testsFold: true) == .landscape)
+        // Posed by hand in DeviceHub (Xcode before 27.3): turning the device would undo the pose.
+        #expect(ShotProtocol.requestedOrientation(landscape: "0", display: "primary-1", pose: .tabletop, testsFold: false) == nil)
+        #expect(ShotProtocol.requestedOrientation(landscape: nil, display: "primary-1", pose: .tabletop, testsFold: true) == nil)
+    }
+
+    @Test func testsFoldTheDuoIntoEveryPose() {
         #expect(ShotProtocol.Pose.closed.hingeAngle == 0)
         #expect(ShotProtocol.Pose.flat.hingeAngle == .pi)
-        #expect(ShotProtocol.Pose.tabletop.hingeAngle == nil)
+        // The angle of DeviceHub's preset "Tabletop".
+        #expect(abs(ShotProtocol.Pose.tabletop.hingeAngle * 180 / .pi - 128) < 0.001)
+    }
+
+    @Test func tabletopImageIsOnlyUpsideDownBeforeXcode273() {
+        // Xcode 27.1 returned the tabletop upside down and still said "up"; since 27.3 "up" is true.
+        #expect(ShotProtocol.isUpsideDown(pose: .tabletop, reportedUp: true, testsFold: false))
+        #expect(!ShotProtocol.isUpsideDown(pose: .tabletop, reportedUp: true, testsFold: true))
+        // A reported turn is handled by redrawing with it.
+        #expect(!ShotProtocol.isUpsideDown(pose: .tabletop, reportedUp: false, testsFold: false))
+        #expect(!ShotProtocol.isUpsideDown(pose: .flat, reportedUp: true, testsFold: false))
+        #expect(!ShotProtocol.isUpsideDown(pose: nil, reportedUp: true, testsFold: false))
     }
 
     @Test func openedDuoIsNotTakenForAClosedOne() throws {
@@ -120,9 +137,11 @@ import Testing
         let didNotFollow = try #require(ShotProtocol.DisplayCheck(window: outer, screen: outer, hingeAngle: 0).problem(display: "primary-1", pose: .flat))
         #expect(!didNotFollow.contains("DeviceHub"))
         #expect(didNotFollow.contains("Shut the simulator down"))
-        // The tabletop is set by a human with every Xcode.
+        // The same for the tabletop.
+        let olderTabletop = try #require(ShotProtocol.DisplayCheck(window: outer, screen: inner).problem(display: "primary-1", pose: .tabletop))
+        #expect(olderTabletop.contains("Tabletop") && olderTabletop.contains("DeviceHub") && olderTabletop.contains("Xcode 27.3"))
         let tabletop = try #require(ShotProtocol.DisplayCheck(window: outer, screen: outer, hingeAngle: 0).problem(display: "primary-1", pose: .tabletop))
-        #expect(tabletop.contains("DeviceHub"))
+        #expect(!tabletop.contains("DeviceHub"))
     }
 
     @Test func validatesShotNames() {

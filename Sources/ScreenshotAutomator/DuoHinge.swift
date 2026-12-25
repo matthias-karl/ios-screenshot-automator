@@ -7,6 +7,9 @@ import XCTest
 /// (25517 = Xcode 27.3); with an older Xcode the package still builds, and `shot()` says who has to fold the device.
 enum DuoHinge {
     #if canImport(XCUIAutomation, _version: 25517)
+    /// Whether the tests can fold the device.
+    static let isAvailable = true
+
     /// Also since Xcode 27.3: `XCUIScreen.screens` starts with the display that is switched on, and a screenshot of
     /// the other one fails the test. Before, the order was that of the device profile.
     static let activeScreenIsFirst = true
@@ -34,6 +37,7 @@ enum DuoHinge {
         return DispatchQueue.main.sync { MainActor.assumeIsolated(body) }
     }
     #else
+    static let isAvailable = false
     static let activeScreenIsFirst = false
     static var angle: CGFloat? { nil }
     static func fold(to angle: CGFloat) {}

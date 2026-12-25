@@ -18,7 +18,7 @@ struct XcodeVersion: Equatable, Sendable {
         self.init(major: major, minor: numbers.count > 1 ? numbers[1] ?? 0 : 0)
     }
 
-    /// Xcode 27.3 brought `XCUIHinge`: the tests close the iPhone Duo and open it flat themselves (`DuoHinge`).
+    /// Xcode 27.3 brought `XCUIHinge`: the tests put the iPhone Duo into every pose themselves (`DuoHinge`).
     var foldsTheDuo: Bool { major > 27 || (major == 27 && minor >= 3) }
 
     /// `nil` when `xcodebuild` does not tell.

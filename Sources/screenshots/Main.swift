@@ -56,7 +56,7 @@ var commandTimeout: TimeInterval {
 }
 
 func makePipeline(_ options: GlobalOptions) -> Pipeline {
-    // Some poses of the iPhone Duo need a human: only ask when someone can answer in the terminal.
+    // With an Xcode before 27.3 the iPhone Duo is folded by a human: only ask when someone can answer in the terminal.
     var poseChange: (@Sendable (String) -> Bool)?
     if isatty(STDIN_FILENO) == 1 {
         poseChange = { message in
