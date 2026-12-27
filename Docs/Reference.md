@@ -78,7 +78,7 @@ Complete example (all options):
 }
 ```
 
-Paths (`project`, `workspace`, `frameImage`, `output`) are relative to the folder of `screenshots.json`.
+Paths (`project`, `workspace`, `frameImage`, `image`, `output`) are relative to the folder of `screenshots.json`.
 
 | Field | Default | Meaning |
 |---|---|---|
@@ -198,7 +198,14 @@ Verified against <https://developer.apple.com/help/app-store-connect/reference/a
 | `devices[].x`, `devices[].y` | 0.5 | Center of the device as fraction of the width and height of the image (`0`, `0` = top left). |
 | `devices[].height` | 0.8 | Height of the device as fraction of the height of the image. More than 1 runs off the image. |
 | `devices[].angle` | 0 | Rotation in degrees, clockwise. |
-| `background` | that of `style` | As in `style`. |
+| `devices[].frame` | that of the size | `outline`, `bezel` or `none`, only for this device. |
+| `background` | that of `style` | As in `style`, or your own picture: `{ "image": "artwork/table.png" }`. |
+
+**Your own picture as background.** With `image` the header can be a drawn scene, a photo or a poster, and the devices with their current screenshots are placed on it. PNG or JPEG, the path is relative to the folder of `screenshots.json`. The picture must be at least as large as the image (see the table above); it fills it, and what does not fit is cut off evenly. If the picture contains text, give one file per language, for every language:
+
+```
+"background": { "image": { "de-DE": "artwork/table-de.png", "en-US": "artwork/table-en.png" } }
+```
 
 Each device gets the frame of its size (`style` / `sizeStyles`, so `iphone-duo-tabletop` appears in 3D) and a soft shadow. Titles are not drawn. With several `appearances` the first one is used. A run filtered with `--size` or `--scheme` rebuilds an image only if it covers all sizes the image needs; after changing `artwork`, `screenshots compose` is enough.
 
@@ -312,6 +319,7 @@ On a device with two displays `shot()` captures the display named by the tool (`
 | `raw image … is …; not a valid size for …` | The test ran on the wrong simulator. Plan and run use the same selection; check what is booted. |
 | `has texts, but no test produced a shot named "…"` | A title in `shots` without a matching `shot("…")`. Fix the name or remove the entry. Only a run over every size checks this (some shots exist for one size only, such as a tabletop screen). |
 | `artwork … no raw image … for …` | `artwork` names a shot that the tests did not take for this size. Fix `shot` or `size`. |
+| `artwork … cannot read the background image …` / `… it needs at least …` | The file named in `background.image` is missing or smaller than the image. It is never enlarged, because that would look blurred in the store. |
 | `all languages need the same shots` | One language lacks a shot (a failed run); fix the failing run. |
 | `The iPhone Duo is not closed` / `is not opened flat` / `is not in tabletop pose` | The Duo is in another pose. The message says what to do: set the pose in DeviceHub (with an Xcode before 27.3), or shut the simulator down if the tests could not fold it. See [Platform notes](#platform-notes). |
 | `This run needs the iPhone Duo in 2 poses` | Duo sizes in one run without a terminal and with an Xcode before 27.3, where only you can change the pose. Run them one after another with `--size`, changing the pose in between. |

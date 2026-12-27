@@ -178,12 +178,13 @@ public struct Config: Codable, Equatable, Sendable {
         }
     }
 
-    /// JSON: `{"color": "#fff"}` or `{"gradient": ["#000", "#fff"], "angle": 135}`.
+    /// JSON: `{"color": "#fff"}`, `{"gradient": ["#000", "#fff"], "angle": 135}` or, in `artwork` only, `{"image": "table.png"}`.
     public enum Background: Codable, Equatable, Sendable {
         case color(String)
         case gradient([String], angle: Double)
+        case image(ImagePath)
 
-        enum CodingKeys: String, CodingKey { case color, gradient, angle }
+        enum CodingKeys: String, CodingKey { case color, gradient, angle, image }
 
         public init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -191,10 +192,12 @@ public struct Config: Codable, Equatable, Sendable {
                 self = .color(color)
             } else if let stops = try c.decodeIfPresent([String].self, forKey: .gradient) {
                 self = .gradient(stops, angle: try c.decodeIfPresent(Double.self, forKey: .angle) ?? 135)
+            } else if let image = try c.decodeIfPresent(ImagePath.self, forKey: .image) {
+                self = .image(image)
             } else {
                 throw DecodingError.dataCorruptedError(
                     forKey: .color, in: c,
-                    debugDescription: "expected \"color\" or \"gradient\""
+                    debugDescription: "expected \"color\", \"gradient\" or \"image\""
                 )
             }
         }
@@ -207,6 +210,41 @@ public struct Config: Codable, Equatable, Sendable {
             case .gradient(let stops, let angle):
                 try c.encode(stops, forKey: .gradient)
                 try c.encode(angle, forKey: .angle)
+            case .image(let image):
+                try c.encode(image, forKey: .image)
+            }
+        }
+    }
+
+    /// An image file, relative to the folder of `screenshots.json`: `"table.png"` or one per language,
+    /// `{"de-DE": "table-de.png", "en-US": "table-en.png"}`.
+    public enum ImagePath: Codable, Equatable, Sendable {
+        case shared(String)
+        case perLanguage([String: String])
+
+        public func path(for language: String) -> String? {
+            switch self {
+            case .shared(let path): return path
+            case .perLanguage(let paths): return paths[language]
+            }
+        }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.singleValueContainer()
+            if let path = try? c.decode(String.self) {
+                self = .shared(path)
+            } else if let paths = try? c.decode([String: String].self) {
+                self = .perLanguage(paths)
+            } else {
+                throw DecodingError.dataCorruptedError(in: c, debugDescription: "expected a path or one path per language")
+            }
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var c = encoder.singleValueContainer()
+            switch self {
+            case .shared(let path): try c.encode(path)
+            case .perLanguage(let paths): try c.encode(paths)
             }
         }
     }
@@ -266,21 +304,29 @@ public struct Config: Codable, Equatable, Sendable {
             public var height: Double
             /// Clockwise, in degrees.
             public var angle: Double
+            /// `nil` uses the frame of the size.
+            public var frame: Frame?
 
             public static let positionRange = -1.0...2.0
             public static let heightRange = 0.05...4.0
             public static let angleRange = -180.0...180.0
 
-            public init(size: String, shot: String, x: Double = 0.5, y: Double = 0.5, height: Double = 0.8, angle: Double = 0) {
+            /// The frames that need nothing but the screenshot.
+            public static let frames: [Frame] = [.outline, .bezel, .none]
+
+            public init(
+                size: String, shot: String, x: Double = 0.5, y: Double = 0.5, height: Double = 0.8, angle: Double = 0, frame: Frame? = nil
+            ) {
                 self.size = size
                 self.shot = shot
                 self.x = x
                 self.y = y
                 self.height = height
                 self.angle = angle
+                self.frame = frame
             }
 
-            enum CodingKeys: String, CodingKey { case size, shot, x, y, height, angle }
+            enum CodingKeys: String, CodingKey { case size, shot, x, y, height, angle, frame }
 
             public init(from decoder: Decoder) throws {
                 let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -289,7 +335,8 @@ public struct Config: Codable, Equatable, Sendable {
                     x: try c.decodeIfPresent(Double.self, forKey: .x) ?? 0.5,
                     y: try c.decodeIfPresent(Double.self, forKey: .y) ?? 0.5,
                     height: try c.decodeIfPresent(Double.self, forKey: .height) ?? 0.8,
-                    angle: try c.decodeIfPresent(Double.self, forKey: .angle) ?? 0)
+                    angle: try c.decodeIfPresent(Double.self, forKey: .angle) ?? 0,
+                    frame: try c.decodeIfPresent(Frame.self, forKey: .frame))
             }
         }
     }
@@ -417,13 +464,21 @@ public struct Config: Codable, Equatable, Sendable {
         if StoreArtwork.artwork(id: id) == nil {
             add(base, "unknown artwork; use \(StoreArtwork.all.map { "\"\($0.id)\"" }.joined(separator: " or "))")
         }
-        if let background = artwork.background { checkBackground(background, path: "\(base).background", add: add) }
+        if let background = artwork.background {
+            checkBackground(background, path: "\(base).background", add: add)
+            if case .image(.perLanguage(let paths)) = background {
+                checkTexts(paths, field: "image", base: "\(base).background", add: add)
+            }
+        }
         if artwork.devices.isEmpty { add("\(base).devices", "list at least one device") }
         for (index, device) in artwork.devices.enumerated() {
             let path = "\(base).devices[\(index)]"
             if !sizes.contains(device.size) { add("\(path).size", "\"\(device.size)\" is not in the \"sizes\" of any target") }
             if !ShotProtocol.isValidShotName(device.shot) {
                 add("\(path).shot", "shot names may only contain letters, digits, \"_\" and \"-\"")
+            }
+            if let frame = device.frame, !Artwork.Device.frames.contains(frame) {
+                add("\(path).frame", "use \(Artwork.Device.frames.map { "\"\($0.rawValue)\"" }.joined(separator: ", ")) here, or set the frame in \"sizeStyles\"")
             }
             let checks: [(String, Double, ClosedRange<Double>)] = [
                 ("x", device.x, Artwork.Device.positionRange),
@@ -446,11 +501,13 @@ public struct Config: Codable, Equatable, Sendable {
             for value in stops where RGBA(hex: value) == nil {
                 add(path, "\"\(value)\" is not a color like #RRGGBB")
             }
+        case .image: break   // the file is read when composing
         }
     }
 
     private func checkStyle(_ style: Style, path: String, add: (String, String) -> Void) {
         checkBackground(style.background, path: "\(path).background", add: add)
+        if case .image = style.background { add("\(path).background", "an image only works as background of \"artwork\"") }
         if RGBA(hex: style.frameColor) == nil {
             add("\(path).frameColor", "\"\(style.frameColor)\" is not a color like #RRGGBB")
         }

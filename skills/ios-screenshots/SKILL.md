@@ -100,7 +100,7 @@ Every title needs every configured language, with exactly the configured codes (
 }
 ```
 
-`x`/`y` = center and `height` = height of the device, as fractions of the image; later devices lie in front. Run `screenshots compose`, then open `screenshots/index.html`: what matters must lie inside the dashed safe area, everything else may be cropped. Output: `screenshots/artwork/<language>/header.png` and `search.png`; the user uploads them by hand.
+`x`/`y` = center and `height` = height of the device, as fractions of the image; later devices lie in front. For a drawn scene, photo or poster behind the devices use `"background": { "image": "artwork/table.png" }` (at least the size of the image; one file per language as `{ "de-DE": …, "en-US": … }` if it contains text). Run `screenshots compose`, then open `screenshots/index.html`: what matters must lie inside the dashed safe area, everything else may be cropped. Output: `screenshots/artwork/<language>/header.png` and `search.png`; the user uploads them by hand.
 
 ## 5. Run
 

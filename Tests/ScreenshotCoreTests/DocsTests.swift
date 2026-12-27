@@ -75,7 +75,8 @@ import Testing
         let keys = ["version", "project", "workspace", "targets", "languages", "appearances", "permissions", "style", "sizeStyles",
                     "shots", "macCanvas", "output", "platform", "scheme", "tests", "sizes", "landscape", "background", "frame",
                     "frameColor", "frameImage", "caption", "title", "subtitle", "position", "font", "gradient", "angle",
-                    "artwork", "devices", "devices[].size", "devices[].shot", "devices[].x", "devices[].y", "devices[].height", "devices[].angle"]
+                    "artwork", "devices", "devices[].size", "devices[].shot", "devices[].x", "devices[].y", "devices[].height", "devices[].angle",
+                    "devices[].frame", "image"]
         for key in keys { #expect(reference.contains("`\(key)`"), "config key \(key) not documented") }
     }
 
