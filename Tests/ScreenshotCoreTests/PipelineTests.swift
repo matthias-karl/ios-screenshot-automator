@@ -27,7 +27,7 @@ import Testing
     func makeProject(
         sizes: [String] = ["iphone-6.3"], languages: [String] = ["de-DE", "en-US"],
         shotNames: [String] = ["01_Home", "02_Items"], extraTitles: [String] = [], landscape: [String] = [],
-        artwork: [String: [(size: String, shot: String)]] = [:]
+        artwork: [String: [(size: String, shot: String)]] = [:], artworkImages: [String: String]? = nil
     ) throws -> Project {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("pipeline-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -38,7 +38,11 @@ import Testing
             "version": 2, "project": "Demo.xcodeproj",
             "targets": [["platform": "iOS", "scheme": "Demo", "tests": "DemoUITests/Screenshots", "sizes": sizes, "landscape": landscape]],
             "languages": languages, "shots": titles,
-            "artwork": artwork.mapValues { devices in ["devices": devices.map { ["size": $0.size, "shot": $0.shot] }] },
+            "artwork": artwork.mapValues { devices in
+                var entry: [String: Any] = ["devices": devices.map { ["size": $0.size, "shot": $0.shot] }]
+                if let artworkImages { entry["background"] = ["image": artworkImages] }
+                return entry
+            },
         ]
         try JSONSerialization.data(withJSONObject: json).write(to: dir.appendingPathComponent("screenshots.json"))
         return Project(dir: dir)
@@ -407,6 +411,29 @@ import Testing
         let result = try pipeline(project, shell: makeShell()).run(filter: RunFilter())
         #expect(result.failures == ["artwork header (en-US): no raw image 99_Missing.png for iphone-6.3"])
         #expect(!FileManager.default.fileExists(atPath: old.path))
+    }
+
+    @Test func artworkUsesTheBackgroundImageOfItsLanguage() throws {
+        let project = try makeProject(artwork: ["header": [("iphone-6.3", "01_Home")]], artworkImages: ["de-DE": "art/de.png", "en-US": "art/en.png"])
+        let white = RGBA(red: 255, green: 255, blue: 255)
+        try Composer.writePNG(TestImage.opaque(PixelSize(width: 3840, height: 1646), .pRed), to: project.dir.appendingPathComponent("art/de.png"))
+        try Composer.writePNG(TestImage.opaque(PixelSize(width: 3840, height: 1646), white), to: project.dir.appendingPathComponent("art/en.png"))
+        let result = try pipeline(project, shell: makeShell()).run(filter: RunFilter())
+        #expect(result.succeeded, "\(result.failures) \(result.issues)")
+        for (language, color) in [("de-DE", RGBA.pRed), ("en-US", white)] {
+            let image = try Pipeline.loadImage(project.artwork.appendingPathComponent("\(language)/header.png"))
+            #expect(TestImage.pixel(image, x: 10, y: 10) == color, "\(language)")
+        }
+    }
+
+    @Test func missingOrSmallBackgroundImagesAreReported() throws {
+        let project = try makeProject(artwork: ["header": [("iphone-6.3", "01_Home")]], artworkImages: ["de-DE": "de.png", "en-US": "en.png"])
+        try Composer.writePNG(TestImage.opaque(PixelSize(width: 1920, height: 823), .pRed), to: project.dir.appendingPathComponent("en.png"))
+        let result = try pipeline(project, shell: makeShell()).run(filter: RunFilter())
+        #expect(result.failures == [
+            "artwork header (de-DE): cannot read the background image de.png",
+            "artwork header (en-US): the background image en.png is 1920×823; it needs at least 3840×1646",
+        ])
     }
 
     @Test func artworkNoLongerConfiguredIsRemoved() throws {

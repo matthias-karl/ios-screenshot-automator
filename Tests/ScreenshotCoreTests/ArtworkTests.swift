@@ -102,6 +102,32 @@ import Testing
         #expect(bitmap[5, 5] == .pWhite && bitmap[1194, 5] == .pWhite)
     }
 
+    @Test func deviceMayHaveItsOwnFrame() throws {
+        var placement = placement()
+        placement.frame = .bezel
+        let bitmap = try compose([device(placement)])     // the style says `none`
+        #expect(bitmap[600 - 75, 300].isClose(to: .pBlack, tolerance: 40))
+        #expect(bitmap[600, 300] == .pRed)
+    }
+
+    @Test func backgroundImageFillsTheCanvasAndIsCutOffEvenly() throws {
+        // Twice as high as needed: 1200×1200 with a blue bar in the middle, of which the canvas shows the middle half.
+        let context = CGContext(data: nil, width: 1200, height: 1200, bitsPerComponent: 8, bytesPerRow: 0, space: TestImage.colorSpace,
+                                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        context.setFillColor(CGColor(colorSpace: TestImage.colorSpace, components: [1, 0, 0, 1])!)
+        context.fill(CGRect(x: 0, y: 0, width: 1200, height: 1200))
+        context.setFillColor(CGColor(colorSpace: TestImage.colorSpace, components: [0, 0, 1, 1])!)
+        context.fill(CGRect(x: 0, y: 500, width: 1200, height: 200))
+        let bitmap = TestImage.bitmap(try Composer.composeArtwork(
+            canvas: Self.canvas, background: .image(.shared("table.png")), backgroundImage: context.makeImage()!, devices: []))
+        #expect(bitmap.width == 1200 && bitmap.height == 600)
+        for y in [203, 300, 397] { #expect(bitmap[20, y] == Self.blue, "\(y)") }
+        for y in [2, 197, 403, 597] { #expect(bitmap[20, y] == .pRed, "\(y)") }
+        #expect(throws: ComposeError.missingBackgroundImage) {
+            try Composer.composeArtwork(canvas: Self.canvas, background: .image(.shared("table.png")), devices: [])
+        }
+    }
+
     @Test func imageHasNoAlphaChannel() throws {
         let image = try Composer.composeArtwork(canvas: Self.canvas, background: .color("#FFFFFF"), devices: [device(placement(angle: 10))])
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("artwork-\(UUID().uuidString).png")
@@ -129,7 +155,27 @@ import Testing
         #expect(try JSONDecoder().decode(Config.self, from: JSONEncoder().encode(config)) == config)
     }
 
+    @Test func backgroundImageIsSharedOrPerLanguage() throws {
+        let shared = try config(artwork: #"{"header": {"background": {"image": "a.png"}, "devices": [{"size": "iphone-6.3", "shot": "01_Home", "frame": "bezel"}]}}"#)
+        #expect(shared.issues().isEmpty)
+        #expect(shared.artwork["header"]?.background == .image(.shared("a.png")))
+        #expect(shared.artwork["header"]?.devices.first?.frame == .bezel)
+        let each = try config(artwork: #"{"header": {"background": {"image": {"en-US": "en.png"}}, "devices": [{"size": "iphone-6.3", "shot": "01_Home"}]}}"#)
+        #expect(each.issues().isEmpty)
+        #expect(each.artwork["header"]?.background == .image(.perLanguage(["en-US": "en.png"])))
+        for config in [shared, each] { #expect(try JSONDecoder().decode(Config.self, from: JSONEncoder().encode(config)) == config) }
+    }
+
+    @Test func backgroundImageOnlyWorksInArtwork() throws {
+        var config = try config(artwork: "{}")
+        config.style.background = .image(.shared("a.png"))
+        #expect(config.issues().map(\.path) == ["style.background"])
+    }
+
     @Test(arguments: [
+        (#"{"header": {"background": {"image": {"de-DE": "de.png", "en-US": "en.png"}}, "devices": [{"size": "iphone-6.3", "shot": "01_Home"}]}}"#, "artwork.header.background.image.de-DE"),
+        (#"{"header": {"background": {"image": {}}, "devices": [{"size": "iphone-6.3", "shot": "01_Home"}]}}"#, "artwork.header.background.image.en-US"),
+        (#"{"header": {"devices": [{"size": "iphone-6.3", "shot": "01_Home", "frame": "image"}]}}"#, "artwork.header.devices[0].frame"),
         (#"{"banner": {"devices": [{"size": "iphone-6.3", "shot": "01_Home"}]}}"#, "artwork.banner"),
         (#"{"header": {"devices": []}}"#, "artwork.header.devices"),
         (#"{"header": {"devices": [{"size": "ipad-13", "shot": "01_Home"}]}}"#, "artwork.header.devices[0].size"),

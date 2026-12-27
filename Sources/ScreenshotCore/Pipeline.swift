@@ -406,8 +406,11 @@ public struct Pipeline: Sendable {
                         else { throw ImageProblem("no raw image \(device.shot).png for \(device.size)") }
                         devices.append((try request(run, shot), device))
                     }
+                    let background = artwork.background ?? config.style.background
                     let image = try Composer.composeArtwork(
-                        canvas: store.canvas, background: artwork.background ?? config.style.background, devices: devices)
+                        canvas: store.canvas, background: background,
+                        backgroundImage: try Self.backgroundImage(background, language: language, canvas: store.canvas, root: paths.root),
+                        devices: devices)
                     try Composer.writePNG(image, to: target)
                     finalFiles.append(target)
                 } catch {
@@ -445,6 +448,17 @@ public struct Pipeline: Sendable {
             }
         }
         return names
+    }
+
+    /// The file of a background `image`; `nil` for colors and gradients. Never enlarged: that would look blurred in the store.
+    private static func backgroundImage(_ background: Config.Background, language: String, canvas: PixelSize, root: URL) throws -> CGImage? {
+        guard case .image(let file) = background else { return nil }
+        guard let path = file.path(for: language) else { throw ImageProblem("no background image for \(language)") }
+        guard let image = try? loadImage(root.appendingPathComponent(path)) else { throw ImageProblem("cannot read the background image \(path)") }
+        guard image.width >= canvas.width, image.height >= canvas.height else {
+            throw ImageProblem("the background image \(path) is \(image.width)×\(image.height); it needs at least \(canvas.width)×\(canvas.height)")
+        }
+        return image
     }
 
     static func loadImage(_ url: URL) throws -> CGImage {

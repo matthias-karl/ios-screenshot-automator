@@ -35,6 +35,7 @@ public enum ComposeError: Error, Equatable, CustomStringConvertible {
     case frameAspectMismatch(expected: Double, actual: Double)
     case fontUnreadable(String)
     case missingFrameImage
+    case missingBackgroundImage
     case tabletopNeedsPortrait(PixelSize)
 
     public var description: String {
@@ -44,6 +45,7 @@ public enum ComposeError: Error, Equatable, CustomStringConvertible {
             return String(format: "The screen area of the frame image has aspect ratio %.3f, but the screenshot has %.3f.", actual, expected)
         case .fontUnreadable(let path): return "Cannot load the font at \(path)"
         case .missingFrameImage: return "Frame \"image\" needs a frame image, but none was loaded."
+        case .missingBackgroundImage: return "The background needs an image, but none was loaded."
         case .tabletopNeedsPortrait(let size):
             return "Frame \"tabletop3d\" needs a portrait screenshot of the iPhone Duo in tabletop pose, but this one is \(size.width)×\(size.height)."
         }
@@ -104,17 +106,20 @@ public enum Composer {
     }
 
     /// Header or search image: the devices from back to front on one background, each with a soft shadow.
-    /// The requests describe the devices (their `canvas` and texts are ignored).
+    /// The requests describe the devices (their `canvas` and texts are ignored). `backgroundImage` is the loaded
+    /// file of a background `image`; it fills the canvas, and what does not fit is cut off evenly on both sides.
     public static func composeArtwork(
-        canvas: PixelSize, background: Config.Background, devices: [(request: ComposeRequest, placement: Config.Artwork.Device)]
+        canvas: PixelSize, background: Config.Background, backgroundImage: CGImage? = nil,
+        devices: [(request: ComposeRequest, placement: Config.Artwork.Device)]
     ) throws -> CGImage {
-        let background = try Colors.background(background)
+        let background = try Colors.background(background, image: backgroundImage)
         let context = try makeContext(canvas)
         drawBackground(background, in: context, size: canvas)
 
         for (request, placement) in devices {
             var r = request
             r.canvas = canvas
+            if let frame = placement.frame { r.style.frame = frame }
             let frameColor = try Colors.cgColor(r.style.frameColor)
             let frame = effectiveFrame(r)
             let center = CGPoint(x: placement.x * Double(canvas.width), y: (1 - placement.y) * Double(canvas.height))   // y up
@@ -250,6 +255,10 @@ public enum Composer {
             let end = CGPoint(x: center.x + dx * length / 2, y: center.y - dy * length / 2)
             let gradient = CGGradient(colorsSpace: colorSpace, colors: colors as CFArray, locations: nil)!
             context.drawLinearGradient(gradient, start: start, end: end, options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+        case .image(let image):
+            let scale = max(rect.width / Double(image.width), rect.height / Double(image.height))
+            let width = Double(image.width) * scale, height = Double(image.height) * scale
+            context.draw(image, in: CGRect(x: rect.midX - width / 2, y: rect.midY - height / 2, width: width, height: height))
         }
     }
 
@@ -349,6 +358,7 @@ enum Colors {
     enum Background {
         case color(CGColor)
         case gradient([CGColor], angle: Double)
+        case image(CGImage)
     }
 
     static func cgColor(_ hex: String) throws -> CGColor {
@@ -358,10 +368,13 @@ enum Colors {
         ])!
     }
 
-    static func background(_ background: Config.Background) throws -> Background {
+    static func background(_ background: Config.Background, image: CGImage? = nil) throws -> Background {
         switch background {
         case .color(let hex): return .color(try cgColor(hex))
         case .gradient(let stops, let angle): return .gradient(try stops.map(cgColor), angle: angle)
+        case .image:
+            guard let image else { throw ComposeError.missingBackgroundImage }
+            return .image(image)
         }
     }
 }

@@ -137,6 +137,7 @@ public enum InitWizard {
         switch config.style.background {
         case .color(let color): lines.append("    \"background\": { \"color\": \(q(color)) },")
         case .gradient(let stops, let angle): lines.append("    \"background\": { \"gradient\": \(list(stops)), \"angle\": \(Int(angle)) },")
+        case .image: break   // never chosen by the wizard; only `artwork` allows it
         }
         lines.append("    \"frame\": \(q(config.style.frame.rawValue))\(config.style.frameImage != nil || config.style.caption != nil ? "," : "")")
         if let image = config.style.frameImage { lines.append("    \"frameImage\": \(q(image))\(config.style.caption != nil ? "," : "")") }
