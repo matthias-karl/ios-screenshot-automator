@@ -55,11 +55,13 @@ public struct ProcessRunner: CommandRunning {
         process.standardInput = FileHandle.nullDevice
 
         // Drain both pipes concurrently so a chatty child never blocks on a full pipe.
+        // Own queues, not `DispatchQueue.global()`: this call blocks its thread, and as many calls at once as there are
+        // cores (parallel tests) leave the global queue without a thread, so nobody would read and all would wait forever.
         let group = DispatchGroup()
         let outBox = DataBox(), errBox = DataBox()
         for (pipe, box) in [(outPipe, outBox), (errPipe, errBox)] {
             group.enter()
-            DispatchQueue.global().async {
+            DispatchQueue(label: "ProcessRunner.pipe").async {
                 let handle = pipe.fileHandleForReading
                 while true {
                     let chunk = handle.availableData
@@ -73,11 +75,12 @@ public struct ProcessRunner: CommandRunning {
 
         let timedOut = Flag()
         if let timeout {
-            DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
+            let timer = DispatchQueue(label: "ProcessRunner.timeout")
+            timer.asyncAfter(deadline: .now() + timeout) {
                 guard process.isRunning else { return }
                 timedOut.set()
                 process.terminate()
-                DispatchQueue.global().asyncAfter(deadline: .now() + 3) {
+                timer.asyncAfter(deadline: .now() + 3) {
                     if process.isRunning { kill(process.processIdentifier, SIGKILL) }
                 }
             }
