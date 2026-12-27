@@ -1,6 +1,6 @@
 ---
 name: ios-screenshots
-description: Create, update or fix App Store screenshots for an iOS, iPadOS or tvOS app with the `screenshots` command-line tool (ios-screenshot-automator 2.0) — set up screenshots.json and XCUITest shots, capture on simulators, compose framed images with headlines, and validate them against App Store rules. Use when the user asks for App Store screenshots, store images, marketing screenshots or mockups of their app.
+description: Create, update or fix App Store screenshots for an iOS, iPadOS or tvOS app with the `screenshots` command-line tool (ios-screenshot-automator 2.0) — set up screenshots.json and XCUITest shots, capture on simulators, compose framed images with headlines, build the product page header and search results images, and validate them against App Store rules. Use when the user asks for App Store screenshots, store images, a product page header or search results image, marketing screenshots or mockups of their app.
 ---
 
 # App Store screenshots with `screenshots`
@@ -88,6 +88,19 @@ App side: `ScreenshotTestCase` launches with `-UITEST -LOAD_MOCK_DATA -DISABLE_A
 ```
 
 Every title needs every configured language, with exactly the configured codes (`de-DE`, not `de`). Ask the user for marketing copy rather than inventing it. Style: `"frame": "outline" | "bezel" | "image" | "none"`, `"background": {"gradient": [...], "angle": 135}` (0° = left→right, 90° = top→bottom). `iphone-duo-tabletop` is drawn as a 3D device (`tabletop3d`); `"tabletop": {"hingeAngle": 105, "yaw": -28, "pitch": 18}` changes the view.
+
+**Header and search images** (optional, iOS 27; "header", "Kopfzeile", "search results image", "creative assets" in App Store Connect): `artwork` places existing shots freely on one background. No new test is needed.
+
+```json
+"artwork": {
+  "header": { "devices": [
+    { "size": "ipad-13", "shot": "01_Home", "x": 0.3, "y": 0.6, "height": 1.0, "angle": -6 },
+    { "size": "iphone-6.3", "shot": "02_Detail", "x": 0.55, "y": 0.75, "height": 1.3 } ] },
+  "search": { "devices": [{ "size": "iphone-6.3", "shot": "01_Home", "y": 0.7, "height": 1.2 }] }
+}
+```
+
+`x`/`y` = center and `height` = height of the device, as fractions of the image; later devices lie in front. Run `screenshots compose`, then open `screenshots/index.html`: what matters must lie inside the dashed safe area, everything else may be cropped. Output: `screenshots/artwork/<language>/header.png` and `search.png`; the user uploads them by hand.
 
 ## 5. Run
 

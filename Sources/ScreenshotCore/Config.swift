@@ -14,6 +14,8 @@ public struct Config: Codable, Equatable, Sendable {
     /// Replaces `style` completely for the given size ID.
     public var sizeStyles: [String: Style]
     public var shots: [String: Shot]
+    /// Images for the product page header and the search results, by `StoreArtwork` ID.
+    public var artwork: [String: Artwork]
     public var macCanvas: PixelSize
     public var output: String
 
@@ -28,6 +30,7 @@ public struct Config: Codable, Equatable, Sendable {
         style: Style = Style(),
         sizeStyles: [String: Style] = [:],
         shots: [String: Shot] = [:],
+        artwork: [String: Artwork] = [:],
         macCanvas: PixelSize = PixelSize(width: 2880, height: 1800),
         output: String = "screenshots"
     ) {
@@ -41,6 +44,7 @@ public struct Config: Codable, Equatable, Sendable {
         self.style = style
         self.sizeStyles = sizeStyles
         self.shots = shots
+        self.artwork = artwork
         self.macCanvas = macCanvas
         self.output = output
     }
@@ -240,11 +244,61 @@ public struct Config: Codable, Equatable, Sendable {
         }
     }
 
+    /// Devices placed freely on one background. Each device is drawn in the style of its size.
+    public struct Artwork: Codable, Equatable, Sendable {
+        /// `nil` uses the background of `style`.
+        public var background: Background?
+        /// From back to front.
+        public var devices: [Device]
+
+        public init(background: Background? = nil, devices: [Device]) {
+            self.background = background
+            self.devices = devices
+        }
+
+        public struct Device: Codable, Equatable, Sendable {
+            public var size: String
+            public var shot: String
+            /// Center of the device, as fractions of the canvas width and height. May lie outside the canvas.
+            public var x: Double
+            public var y: Double
+            /// Height of the device, as fraction of the canvas height. More than 1 runs off the canvas.
+            public var height: Double
+            /// Clockwise, in degrees.
+            public var angle: Double
+
+            public static let positionRange = -1.0...2.0
+            public static let heightRange = 0.05...4.0
+            public static let angleRange = -180.0...180.0
+
+            public init(size: String, shot: String, x: Double = 0.5, y: Double = 0.5, height: Double = 0.8, angle: Double = 0) {
+                self.size = size
+                self.shot = shot
+                self.x = x
+                self.y = y
+                self.height = height
+                self.angle = angle
+            }
+
+            enum CodingKeys: String, CodingKey { case size, shot, x, y, height, angle }
+
+            public init(from decoder: Decoder) throws {
+                let c = try decoder.container(keyedBy: CodingKeys.self)
+                self.init(
+                    size: try c.decode(String.self, forKey: .size), shot: try c.decode(String.self, forKey: .shot),
+                    x: try c.decodeIfPresent(Double.self, forKey: .x) ?? 0.5,
+                    y: try c.decodeIfPresent(Double.self, forKey: .y) ?? 0.5,
+                    height: try c.decodeIfPresent(Double.self, forKey: .height) ?? 0.8,
+                    angle: try c.decodeIfPresent(Double.self, forKey: .angle) ?? 0)
+            }
+        }
+    }
+
     // MARK: Decoding with defaults
 
     enum CodingKeys: String, CodingKey {
         case version, project, workspace, targets, languages, appearances, permissions
-        case style, sizeStyles, shots, macCanvas, output
+        case style, sizeStyles, shots, artwork, macCanvas, output
     }
 
     public init(from decoder: Decoder) throws {
@@ -259,6 +313,7 @@ public struct Config: Codable, Equatable, Sendable {
         style = try c.decodeIfPresent(Style.self, forKey: .style) ?? Style()
         sizeStyles = try c.decodeIfPresent([String: Style].self, forKey: .sizeStyles) ?? [:]
         shots = try c.decodeIfPresent([String: Shot].self, forKey: .shots) ?? [:]
+        artwork = try c.decodeIfPresent([String: Artwork].self, forKey: .artwork) ?? [:]
         macCanvas = try c.decodeIfPresent(PixelSize.self, forKey: .macCanvas) ?? PixelSize(width: 2880, height: 1800)
         output = try c.decodeIfPresent(String.self, forKey: .output) ?? "screenshots"
     }
@@ -349,19 +404,53 @@ public struct Config: Codable, Equatable, Sendable {
             checkTexts(shot.title, field: "title", base: base, add: add)
             checkTexts(shot.subtitle, field: "subtitle", base: base, add: add)
         }
+
+        let configured = Set(targets.flatMap(\.sizes))
+        for id in artwork.keys.sorted() {
+            checkArtwork(artwork[id]!, id: id, sizes: configured, add: add)
+        }
         return found
     }
 
-    private func checkStyle(_ style: Style, path: String, add: (String, String) -> Void) {
-        switch style.background {
-        case .color(let value):
-            if RGBA(hex: value) == nil { add("\(path).background", "\"\(value)\" is not a color like #RRGGBB") }
-        case .gradient(let stops, _):
-            if stops.count < 2 { add("\(path).background", "a gradient needs at least two colors") }
-            for value in stops where RGBA(hex: value) == nil {
-                add("\(path).background", "\"\(value)\" is not a color like #RRGGBB")
+    private func checkArtwork(_ artwork: Artwork, id: String, sizes: Set<String>, add: (String, String) -> Void) {
+        let base = "artwork.\(id)"
+        if StoreArtwork.artwork(id: id) == nil {
+            add(base, "unknown artwork; use \(StoreArtwork.all.map { "\"\($0.id)\"" }.joined(separator: " or "))")
+        }
+        if let background = artwork.background { checkBackground(background, path: "\(base).background", add: add) }
+        if artwork.devices.isEmpty { add("\(base).devices", "list at least one device") }
+        for (index, device) in artwork.devices.enumerated() {
+            let path = "\(base).devices[\(index)]"
+            if !sizes.contains(device.size) { add("\(path).size", "\"\(device.size)\" is not in the \"sizes\" of any target") }
+            if !ShotProtocol.isValidShotName(device.shot) {
+                add("\(path).shot", "shot names may only contain letters, digits, \"_\" and \"-\"")
+            }
+            let checks: [(String, Double, ClosedRange<Double>)] = [
+                ("x", device.x, Artwork.Device.positionRange),
+                ("y", device.y, Artwork.Device.positionRange),
+                ("height", device.height, Artwork.Device.heightRange),
+                ("angle", device.angle, Artwork.Device.angleRange),
+            ]
+            for (key, value, range) in checks where !range.contains(value) {
+                add("\(path).\(key)", "\(value.formatted()) is outside \(range.lowerBound.formatted())…\(range.upperBound.formatted())")
             }
         }
+    }
+
+    private func checkBackground(_ background: Background, path: String, add: (String, String) -> Void) {
+        switch background {
+        case .color(let value):
+            if RGBA(hex: value) == nil { add(path, "\"\(value)\" is not a color like #RRGGBB") }
+        case .gradient(let stops, _):
+            if stops.count < 2 { add(path, "a gradient needs at least two colors") }
+            for value in stops where RGBA(hex: value) == nil {
+                add(path, "\"\(value)\" is not a color like #RRGGBB")
+            }
+        }
+    }
+
+    private func checkStyle(_ style: Style, path: String, add: (String, String) -> Void) {
+        checkBackground(style.background, path: "\(path).background", add: add)
         if RGBA(hex: style.frameColor) == nil {
             add("\(path).frameColor", "\"\(style.frameColor)\" is not a color like #RRGGBB")
         }

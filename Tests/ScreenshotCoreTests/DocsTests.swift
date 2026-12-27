@@ -59,11 +59,23 @@ import Testing
         }
     }
 
+    @Test func referenceArtworkTableMatchesTheCode() throws {
+        let reference = try read("Docs/Reference.md")
+        #expect(reference.contains(StoreArtwork.lastVerified) && reference.contains(StoreArtwork.source))
+        for artwork in StoreArtwork.all {
+            let safe = artwork.safeArea
+            let row = "| `\(artwork.id)` | \(artwork.label) | \(artwork.canvas.width)×\(artwork.canvas.height) | "
+                + "\(Int(safe.width))×\(Int(safe.height)) at \(Int(safe.minX)), \(Int(safe.minY)) |"
+            #expect(reference.contains(row), "missing: \(row)")
+        }
+    }
+
     @Test func referenceDocumentsEveryConfigKey() throws {
         let reference = try read("Docs/Reference.md")
         let keys = ["version", "project", "workspace", "targets", "languages", "appearances", "permissions", "style", "sizeStyles",
                     "shots", "macCanvas", "output", "platform", "scheme", "tests", "sizes", "landscape", "background", "frame",
-                    "frameColor", "frameImage", "caption", "title", "subtitle", "position", "font", "gradient", "angle"]
+                    "frameColor", "frameImage", "caption", "title", "subtitle", "position", "font", "gradient", "angle",
+                    "artwork", "devices", "devices[].size", "devices[].shot", "devices[].x", "devices[].y", "devices[].height", "devices[].angle"]
         for key in keys { #expect(reference.contains("`\(key)`"), "config key \(key) not documented") }
     }
 

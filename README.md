@@ -11,6 +11,7 @@ App Store screenshots from **one config file and one command**. Your UI tests on
 - iPhone, iPad, iPhone Duo (outer and inner display) and Apple TV, in every language, light and dark (dark is not available on Apple TV).
 - iPhone Duo in tabletop pose (half open on the table), drawn as a 3D device. With Xcode 27.3 or later the tests put the Duo into every pose themselves (closed, opened flat, tabletop); with an older Xcode you set the pose in DeviceHub. See [platform notes](Docs/Reference.md#platform-notes).
 - Exact App Store pixel sizes, no alpha channel, at most 10 images per App Store slot, same shots in all languages (the tool checks and fails otherwise).
+- Images for the product page header and the search results (iOS 27), built from the same screenshots. See [header and search images](Docs/Reference.md#header-and-search-images).
 - Status bar 9:41 with full battery and signal, deterministic launches, no screenshot scripts to copy into your apps.
 - Frames drawn from the simulator's own device data (stylized outline, bezel, or the 3D tabletop) or your own frame PNG. No Apple artwork is shipped.
 
@@ -88,7 +89,7 @@ A minimal `screenshots.json`:
 |---|---|
 | `screenshots init` | Wizard: project, scheme, sizes, languages, style; writes config and test scaffold. |
 | `screenshots run` | Capture, compose, validate. Filters: `--size`, `--language`, `--scheme`. |
-| `screenshots compose` | Rebuild final images from existing raw images, no simulator. |
+| `screenshots compose` | Rebuild final images and artwork from existing raw images, no simulator. |
 | `screenshots check` | Check config, installed simulators and required sizes. Changes nothing. |
 | `screenshots sizes` | List all known sizes and the simulator chosen for each. |
 
