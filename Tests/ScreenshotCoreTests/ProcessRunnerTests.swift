@@ -27,4 +27,16 @@ import Testing
         #expect(result.exitCode != 0)
         #expect(result.stderrString.contains("timed out"))
     }
+
+    /// Each call blocks its thread. With as many calls as cores the pipes were never read and every call hung.
+    @Test func moreCallsThanCoresDoNotBlockEachOther() async throws {
+        let count = ProcessInfo.processInfo.activeProcessorCount * 2
+        let outputs = try await withThrowingTaskGroup(of: String.self) { group in
+            for _ in 0..<count {
+                group.addTask { try ProcessRunner(timeout: 30).run("sh", ["-c", "echo out"], environment: [:]).stdoutString }
+            }
+            return try await group.reduce(into: [String]()) { $0.append($1) }
+        }
+        #expect(outputs == Array(repeating: "out\n", count: count))
+    }
 }
