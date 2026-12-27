@@ -41,6 +41,16 @@ public enum Layout {
         return CGRect(x: x, y: y, width: w, height: h)
     }
 
+    /// The rectangle of a device in an `artwork` image: as `deviceRect`, but with the center and height of `placement`.
+    /// `height` counts the ring of a bezel. The rectangle may leave the canvas.
+    public static func artworkRect(canvas: PixelSize, content: PixelSize, placement: Config.Artwork.Device, ringWidthFactor: Double) -> CGRect {
+        let sw = Double(content.width), sh = Double(content.height)
+        let scale = placement.height * Double(canvas.height) / (sh + 2 * ringWidthFactor * sw)
+        let w = (sw * scale).rounded(), h = (sh * scale).rounded()
+        return CGRect(x: (placement.x * Double(canvas.width) - w / 2).rounded(), y: (placement.y * Double(canvas.height) - h / 2).rounded(),
+                      width: w, height: h)
+    }
+
     /// Display corner radii (points) converted to pixels of the drawn screen.
     public static func cornerRadii(display: DisplaySpec, drawnWidth: Double) -> CornerRadii {
         let factor = display.scale * drawnWidth / Double(display.pixelSize.width)

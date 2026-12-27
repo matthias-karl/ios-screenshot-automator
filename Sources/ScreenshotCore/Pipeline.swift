@@ -66,8 +66,12 @@ public struct Pipeline: Sendable {
         var finalRoot: URL { output.appendingPathComponent("final") }
         var work: URL { output.appendingPathComponent(".work") }
         var index: URL { output.appendingPathComponent("index.html") }
+        var artworkRoot: URL { output.appendingPathComponent("artwork") }
 
         func finalDir(_ language: String) -> URL { finalRoot.appendingPathComponent(language) }
+        func artwork(_ id: String, _ language: String) -> URL {
+            artworkRoot.appendingPathComponent(language).appendingPathComponent("\(id).png")
+        }
         func rawDir(_ run: CaptureRun) -> URL {
             raw.appendingPathComponent(run.size.id).appendingPathComponent("\(run.language)-\(run.appearance.rawValue)")
         }
@@ -109,7 +113,7 @@ public struct Pipeline: Sendable {
         }
     }
 
-    /// Composes the final images from existing raw images. Starts no simulator.
+    /// Composes the final images and the artwork from existing raw images. Starts no simulator.
     public func compose(filter: RunFilter) throws -> PipelineResult {
         let (config, paths) = try load()
         switch planRuns(config, filter: filter) {
@@ -288,6 +292,11 @@ public struct Pipeline: Sendable {
 
     // MARK: Compose
 
+    private struct ImageProblem: Error, CustomStringConvertible {
+        var description: String
+        init(_ description: String) { self.description = description }
+    }
+
     private func composeRuns(
         _ runs: [CaptureRun], config: Config, filter: RunFilter, paths: Paths,
         skipping: Set<String>, previousFailures: [String]
@@ -327,50 +336,90 @@ public struct Pipeline: Sendable {
 
         // 4. Compose.
         var frameImages: [String: CGImage] = [:]
+        func frameImage(_ style: Config.Style) throws -> CGImage? {
+            guard style.frame == .image, let path = style.frameImage else { return nil }
+            if let cached = frameImages[path] { return cached }
+            guard let loaded = try? Self.loadImage(paths.root.appendingPathComponent(path)) else {
+                throw ImageProblem("cannot read the frame image \(path)")
+            }
+            frameImages[path] = loaded
+            return loaded
+        }
+        func request(_ run: CaptureRun, _ shot: (name: String, url: URL)) throws -> ComposeRequest {
+            let screenshot = try Self.loadImage(shot.url)
+            let actual = PixelSize(width: screenshot.width, height: screenshot.height)
+            if let reason = Self.rawSizeProblem(actual, run: run) {
+                throw ImageProblem("raw image \(shot.name).png is \(actual.width)×\(actual.height); \(reason)")
+            }
+            let style = config.style(forSize: run.size.id)
+            let texts = config.shots[shot.name]
+            return ComposeRequest(
+                screenshot: screenshot, canvas: Self.canvas(for: run, config: config), display: run.display,
+                hasDynamicIsland: run.hasDynamicIsland, platform: run.size.platform, style: style,
+                title: texts?.title?[run.language], subtitle: texts?.subtitle?[run.language], frameImage: try frameImage(style))
+        }
         for run in runs {
             guard let shots = rawByRun[run.slug] else { continue }
             log("Composing \(run.slug) (\(shots.count) images)…")
-            let style = config.style(forSize: run.size.id)
-            var frameImage: CGImage?
-            if style.frame == .image, let path = style.frameImage {
-                if let cached = frameImages[path] {
-                    frameImage = cached
-                } else if let loaded = try? Self.loadImage(paths.root.appendingPathComponent(path)) {
-                    frameImages[path] = loaded
-                    frameImage = loaded
-                } else {
-                    failures.append("\(run.slug): cannot read the frame image \(path)")
-                    continue
-                }
+            do { _ = try frameImage(config.style(forSize: run.size.id)) } catch {
+                failures.append("\(run.slug): \(error)")   // once per run, not per shot
+                continue
             }
-            let canvas = Self.canvas(for: run, config: config)
             for shot in shots {
                 do {
-                    let screenshot = try Self.loadImage(shot.url)
-                    let actual = PixelSize(width: screenshot.width, height: screenshot.height)
-                    if let reason = Self.rawSizeProblem(actual, run: run) {
-                        failures.append("\(run.slug): raw image \(shot.name).png is \(actual.width)×\(actual.height); \(reason)")
-                        continue
-                    }
-                    let texts = config.shots[shot.name]
-                    let image = try Composer.compose(ComposeRequest(
-                        screenshot: screenshot, canvas: canvas, display: run.display, hasDynamicIsland: run.hasDynamicIsland,
-                        platform: run.size.platform, style: style,
-                        title: texts?.title?[run.language], subtitle: texts?.subtitle?[run.language], frameImage: frameImage))
+                    let image = try Composer.compose(try request(run, shot))
                     let target = paths.finalDir(run.language)
                         .appendingPathComponent(Validator.finalFileName(size: run.size.id, shot: shot.name, appearance: run.appearance))
                     try Composer.writePNG(image, to: target)
                     finalFiles.append(target)
+                } catch let problem as ImageProblem {
+                    failures.append("\(run.slug): \(problem)")
                 } catch {
                     failures.append("\(run.slug): \(shot.name): \(error)")
                 }
             }
         }
 
-        // 5. Validate and write the overview.
+        // 5. Header and search images, from the same raw images. Several sizes may go into one image,
+        // so a run without all of them leaves it alone.
+        let languages = config.languages.filter { language in runs.contains { $0.language == language } }
+        for id in StoreArtwork.all.map(\.id) where config.artwork[id] == nil {
+            for language in languages { try? fm.removeItem(at: paths.artwork(id, language)) }
+        }
+        for (id, artwork) in config.artwork.sorted(by: { $0.key < $1.key }) {
+            guard let store = StoreArtwork.artwork(id: id) else { continue }   // rejected when loading the configuration
+            let absent = Set(artwork.devices.map(\.size)).subtracting(runs.map(\.size.id)).sorted()
+            guard absent.isEmpty else {
+                log("Artwork \(id) stays as it is: this run does not include \(absent.joined(separator: ", ")).")
+                continue
+            }
+            for language in languages {
+                let target = paths.artwork(id, language)
+                try? fm.removeItem(at: target)
+                log("Composing artwork \(id) (\(language))…")
+                do {
+                    var devices: [(request: ComposeRequest, placement: Config.Artwork.Device)] = []
+                    for device in artwork.devices {
+                        // The first configured appearance.
+                        guard let run = runs.first(where: { $0.size.id == device.size && $0.language == language }),
+                              let shot = rawByRun[run.slug]?.first(where: { $0.name == device.shot })
+                        else { throw ImageProblem("no raw image \(device.shot).png for \(device.size)") }
+                        devices.append((try request(run, shot), device))
+                    }
+                    let image = try Composer.composeArtwork(
+                        canvas: store.canvas, background: artwork.background ?? config.style.background, devices: devices)
+                    try Composer.writePNG(image, to: target)
+                    finalFiles.append(target)
+                } catch {
+                    failures.append("artwork \(id) (\(language)): \(error)")
+                }
+            }
+        }
+
+        // 6. Validate and write the overview.
         var issues = Validator.checkSet(config: config)
         issues += Validator.checkOutput(finalDir: paths.finalRoot, config: Self.scoped(config, to: filter))
-        do { try Report.writeIndex(finalDir: paths.finalRoot, to: paths.index) } catch {
+        do { try Report.writeIndex(finalDir: paths.finalRoot, artworkDir: paths.artworkRoot, to: paths.index) } catch {
             failures.append("Cannot write index.html: \(error)")
         }
         return PipelineResult(runs: runs, finalFiles: finalFiles, issues: issues, failures: failures)

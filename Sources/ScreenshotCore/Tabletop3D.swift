@@ -234,6 +234,25 @@ enum Tabletop3D {
         }
     }
 
+    /// The device alone, `height` pixels high, with room for its shadow on a transparent background.
+    static func image(
+        screenshot: CGImage, display: DisplaySpec?, params: Config.Tabletop, height: Double, frameColor: CGColor
+    ) throws -> CGImage {
+        let size = PixelSize(width: screenshot.width, height: screenshot.height)
+        let bounds = Scene(screenshot: size, display: display, params: params,
+                           area: CGRect(x: 0, y: 0, width: 1_000_000, height: height)).bounds
+        let margin = (0.2 * bounds.width).rounded(.up)
+        let area = CGRect(x: margin, y: margin, width: bounds.width.rounded(.up), height: bounds.height.rounded(.up))
+        let canvas = PixelSize(width: Int(area.maxX + margin), height: Int(area.maxY + margin))
+        guard let context = CGContext(
+            data: nil, width: canvas.width, height: canvas.height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: Composer.colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { throw ComposeError.badColor("(cannot create a \(canvas.width)×\(canvas.height) context)") }
+        try draw(screenshot: screenshot, display: display, params: params, area: area, canvas: canvas,
+                 frameColor: frameColor, context: context)
+        return context.makeImage()!
+    }
+
     private struct Painter {
         let scene: Scene
         let canvas: PixelSize

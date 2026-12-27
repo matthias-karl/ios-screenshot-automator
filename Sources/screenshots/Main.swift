@@ -102,7 +102,7 @@ struct Run: ParsableCommand {
 }
 
 struct Compose: ParsableCommand {
-    static let configuration = CommandConfiguration(abstract: "Rebuild the final images from existing raw images (no simulator).")
+    static let configuration = CommandConfiguration(abstract: "Rebuild the final images and the artwork from existing raw images (no simulator).")
     @OptionGroup var global: GlobalOptions
     @OptionGroup var filter: FilterOptions
 
@@ -135,6 +135,10 @@ struct Sizes: ParsableCommand {
             let marker = row.required ? "required" : "optional"
             let simulator = row.simulator ?? "not installed"
             Console.out("\(row.id.padding(toLength: width, withPad: " ", startingAt: 0))  \(marker)  \(sizes)\n    → \(simulator)")
+        }
+        Console.out("\nArtwork (optional), verified \(StoreArtwork.lastVerified) against \(StoreArtwork.source)\n")
+        for artwork in StoreArtwork.all {
+            Console.out("\(artwork.id.padding(toLength: width, withPad: " ", startingAt: 0))  \(artwork.canvas.width)×\(artwork.canvas.height)  \(artwork.label)")
         }
     }
 }

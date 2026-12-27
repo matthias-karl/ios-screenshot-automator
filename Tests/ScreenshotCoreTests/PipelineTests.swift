@@ -12,6 +12,7 @@ import Testing
         var configURL: URL { dir.appendingPathComponent("screenshots.json") }
         var raw: URL { dir.appendingPathComponent("screenshots/raw") }
         var final: URL { dir.appendingPathComponent("screenshots/final") }
+        var artwork: URL { dir.appendingPathComponent("screenshots/artwork") }
     }
 
     static func exportSize(for slug: String) -> PixelSize {
@@ -25,7 +26,8 @@ import Testing
 
     func makeProject(
         sizes: [String] = ["iphone-6.3"], languages: [String] = ["de-DE", "en-US"],
-        shotNames: [String] = ["01_Home", "02_Items"], extraTitles: [String] = [], landscape: [String] = []
+        shotNames: [String] = ["01_Home", "02_Items"], extraTitles: [String] = [], landscape: [String] = [],
+        artwork: [String: [(size: String, shot: String)]] = [:]
     ) throws -> Project {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("pipeline-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -36,6 +38,7 @@ import Testing
             "version": 2, "project": "Demo.xcodeproj",
             "targets": [["platform": "iOS", "scheme": "Demo", "tests": "DemoUITests/Screenshots", "sizes": sizes, "landscape": landscape]],
             "languages": languages, "shots": titles,
+            "artwork": artwork.mapValues { devices in ["devices": devices.map { ["size": $0.size, "shot": $0.shot] }] },
         ]
         try JSONSerialization.data(withJSONObject: json).write(to: dir.appendingPathComponent("screenshots.json"))
         return Project(dir: dir)
@@ -368,6 +371,50 @@ import Testing
         tabletop.sizes = ["iphone-duo-tabletop"]
         let result = try pipeline(project, shell: makeShell(shotNames: ["05_Tabletop"])).run(filter: tabletop)
         #expect(result.succeeded, "\(result.failures) \(result.issues)")
+    }
+
+    // MARK: artwork
+
+    @Test func artworkIsWrittenForEveryLanguageInExactStoreSize() throws {
+        let project = try makeProject(sizes: ["iphone-6.3", "ipad-13"], artwork: [
+            "header": [("ipad-13", "02_Items"), ("iphone-6.3", "01_Home")], "search": [("iphone-6.3", "01_Home")],
+        ])
+        let result = try pipeline(project, shell: makeShell()).run(filter: RunFilter())
+        #expect(result.succeeded, "\(result.failures) \(result.issues)")
+        for language in ["de-DE", "en-US"] {
+            #expect(try pixelSize(project.artwork.appendingPathComponent("\(language)/header.png")) == PixelSize(width: 3840, height: 1646))
+            #expect(try pixelSize(project.artwork.appendingPathComponent("\(language)/search.png")) == PixelSize(width: 3840, height: 2560))
+        }
+        #expect(result.finalFiles.count == 8 + 4)
+        let html = try String(contentsOf: project.dir.appendingPathComponent("screenshots/index.html"), encoding: .utf8)
+        #expect(html.contains("src=\"artwork/de-DE/header.png\""))
+    }
+
+    @Test func filteredRunRebuildsOnlyArtworkWithAllItsSizes() throws {
+        let project = try makeProject(sizes: ["iphone-6.3", "ipad-13"], languages: ["en-US"], artwork: [
+            "header": [("ipad-13", "01_Home"), ("iphone-6.3", "01_Home")], "search": [("iphone-6.3", "01_Home")],
+        ])
+        let result = try pipeline(project, shell: makeShell()).run(filter: RunFilter(sizes: ["iphone-6.3"]))
+        #expect(result.succeeded, "\(result.failures) \(result.issues)")
+        #expect(!FileManager.default.fileExists(atPath: project.artwork.appendingPathComponent("en-US/header.png").path))
+        #expect(FileManager.default.fileExists(atPath: project.artwork.appendingPathComponent("en-US/search.png").path))
+    }
+
+    @Test func artworkWithAnUnknownShotFailsAndLeavesNoOldImage() throws {
+        let project = try makeProject(languages: ["en-US"], artwork: ["header": [("iphone-6.3", "99_Missing")]])
+        let old = project.artwork.appendingPathComponent("en-US/header.png")
+        try Composer.writePNG(TestImage.opaque(PixelSize(width: 10, height: 10), .pRed), to: old)
+        let result = try pipeline(project, shell: makeShell()).run(filter: RunFilter())
+        #expect(result.failures == ["artwork header (en-US): no raw image 99_Missing.png for iphone-6.3"])
+        #expect(!FileManager.default.fileExists(atPath: old.path))
+    }
+
+    @Test func artworkNoLongerConfiguredIsRemoved() throws {
+        let project = try makeProject(languages: ["en-US"])
+        let old = project.artwork.appendingPathComponent("en-US/search.png")
+        try Composer.writePNG(TestImage.opaque(PixelSize(width: 10, height: 10), .pRed), to: old)
+        #expect(try pipeline(project, shell: makeShell()).run(filter: RunFilter()).succeeded)
+        #expect(!FileManager.default.fileExists(atPath: old.path))
     }
 
     // MARK: sizes

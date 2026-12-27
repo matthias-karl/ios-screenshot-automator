@@ -60,19 +60,11 @@ public enum Composer {
         let background = try Colors.background(style.background)
         let frameColor = try Colors.cgColor(style.frameColor)
 
-        let width = r.canvas.width, height = r.canvas.height
-        guard let context = CGContext(
-            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-            space: colorSpace, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
-        else { throw ComposeError.badColor("(cannot create a \(width)×\(height) context)") }
-        context.interpolationQuality = .high
-        context.setShouldAntialias(true)
-
+        let height = r.canvas.height
+        let context = try makeContext(r.canvas)
         drawBackground(background, in: context, size: r.canvas)
 
-        let screenshotSize = PixelSize(width: r.screenshot.width, height: r.screenshot.height)
-        let frame = r.platform == .macOS ? Config.Frame.none : style.frame
-        let ringFactor = frame == .bezel ? Layout.bezelRingFactor : 0
+        let frame = effectiveFrame(r)
 
         // Text only when a caption style is set (`caption: null` switches captions off).
         let title = r.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -90,60 +82,70 @@ public enum Composer {
                 canvasHeight: Double(height), fontPath: caption.font)
         }
 
-        if frame == .tabletop3d && r.platform != .macOS {
+        if frame == .tabletop3d {
             try Tabletop3D.draw(
                 screenshot: r.screenshot, display: r.display, params: style.tabletop ?? Config.Tabletop(),
                 area: Tabletop3D.area(canvas: r.canvas, caption: captionRect), canvas: r.canvas,
                 frameColor: frameColor, context: context)
-        } else if frame == .image && r.platform != .macOS {
-            guard let frameImage = r.frameImage else { throw ComposeError.missingFrameImage }
-            let hole = try FrameImage.screenRect(in: frameImage)
-            let expected = Double(screenshotSize.width) / Double(screenshotSize.height)
-            let actual = hole.width / hole.height
-            guard abs(actual / expected - 1) <= 0.01 else {
-                throw ComposeError.frameAspectMismatch(expected: expected, actual: actual)
-            }
-            let frameRect = Layout.deviceRect(
-                canvas: r.canvas, screenshot: PixelSize(width: frameImage.width, height: frameImage.height),
-                caption: captionRect, ringWidthFactor: 0)
-            let scale = frameRect.width / Double(frameImage.width)
-            let screen = CGRect(x: frameRect.minX + hole.minX * scale, y: frameRect.minY + hole.minY * scale,
-                                width: hole.width * scale, height: hole.height * scale)
-            context.draw(r.screenshot, in: flipped(screen, canvasHeight: height))
-            context.draw(frameImage, in: flipped(frameRect, canvasHeight: height))
         } else {
-            let rect = Layout.deviceRect(canvas: r.canvas, screenshot: screenshotSize, caption: captionRect, ringWidthFactor: ringFactor)
-            let cgRect = flipped(rect, canvasHeight: height)
-
+            let rect = Layout.deviceRect(canvas: r.canvas, screenshot: try flatContentSize(r), caption: captionRect,
+                                         ringWidthFactor: ringFactor(frame))
             if r.platform == .macOS {
-                drawMacWindow(r.screenshot, in: cgRect, canvas: r.canvas, context: context)
+                drawMacWindow(r.screenshot, in: flipped(rect, canvasHeight: height), canvas: r.canvas, context: context)
             } else {
-                let radii = r.display.map { Layout.cornerRadii(display: $0, drawnWidth: rect.width) } ?? .zero
-                switch frame {
-                case .bezel:
-                    let ring = Layout.bezelRingFactor * rect.width
-                    context.setFillColor(frameColor)
-                    context.addPath(roundedPath(cgRect.insetBy(dx: -ring, dy: -ring), radii.expanded(by: ring)))
-                    context.fillPath()
-                    drawScreenshot(r.screenshot, in: cgRect, radii: radii, context: context)
-                case .outline, .image:
-                    drawScreenshot(r.screenshot, in: cgRect, radii: radii, context: context)
-                    let line = 0.006 * min(rect.width, rect.height)
-                    context.setStrokeColor(frameColor)
-                    context.setLineWidth(line)
-                    context.addPath(roundedPath(cgRect.insetBy(dx: line / 2, dy: line / 2), radii.expanded(by: -line / 2)))
-                    context.strokePath()
-                case .none, .tabletop3d:   // tabletop3d is drawn above; only macOS forces `.none`
-                    drawScreenshot(r.screenshot, in: cgRect, radii: radii, context: context)
-                }
-                if r.hasDynamicIsland, r.display?.name == "primary", !screenshotSize.isLandscape, frame == .outline || frame == .bezel {
-                    drawIsland(in: cgRect, color: frameColor, context: context)
-                }
+                try drawFlatDevice(r, in: rect, frameColor: frameColor, context: context)
             }
         }
 
         if let captionRect, let captionLayout, let caption = style.caption, let captionColor {
             try drawCaption(captionLayout, in: captionRect, caption: caption, color: captionColor, canvasHeight: height, context: context)
+        }
+        return context.makeImage()!
+    }
+
+    /// Header or search image: the devices from back to front on one background, each with a soft shadow.
+    /// The requests describe the devices (their `canvas` and texts are ignored).
+    public static func composeArtwork(
+        canvas: PixelSize, background: Config.Background, devices: [(request: ComposeRequest, placement: Config.Artwork.Device)]
+    ) throws -> CGImage {
+        let background = try Colors.background(background)
+        let context = try makeContext(canvas)
+        drawBackground(background, in: context, size: canvas)
+
+        for (request, placement) in devices {
+            var r = request
+            r.canvas = canvas
+            let frameColor = try Colors.cgColor(r.style.frameColor)
+            let frame = effectiveFrame(r)
+            let center = CGPoint(x: placement.x * Double(canvas.width), y: (1 - placement.y) * Double(canvas.height))   // y up
+
+            context.saveGState()
+            defer { context.restoreGState() }
+            context.translateBy(x: center.x, y: center.y)
+            context.rotate(by: -placement.angle * .pi / 180)
+            context.translateBy(x: -center.x, y: -center.y)
+
+            if frame == .tabletop3d {   // brings its own shadow
+                let image = try Tabletop3D.image(
+                    screenshot: r.screenshot, display: r.display, params: r.style.tabletop ?? Config.Tabletop(),
+                    height: placement.height * Double(canvas.height), frameColor: frameColor)
+                context.draw(image, in: CGRect(x: (center.x - Double(image.width) / 2).rounded(), y: (center.y - Double(image.height) / 2).rounded(),
+                                               width: Double(image.width), height: Double(image.height)))
+                continue
+            }
+            let rect = Layout.artworkRect(canvas: canvas, content: try flatContentSize(r), placement: placement,
+                                          ringWidthFactor: ringFactor(frame))
+            context.setShadow(
+                offset: CGSize(width: 0, height: -0.012 * Double(canvas.height)), blur: 0.04 * Double(canvas.height),
+                color: CGColor(colorSpace: colorSpace, components: [0, 0, 0, 0.35])!)
+            // One shadow for the whole device instead of one per path.
+            context.beginTransparencyLayer(auxiliaryInfo: nil)
+            defer { context.endTransparencyLayer() }
+            if r.platform == .macOS {
+                context.draw(r.screenshot, in: flipped(rect, canvasHeight: canvas.height))
+            } else {
+                try drawFlatDevice(r, in: rect, frameColor: frameColor, context: context)
+            }
         }
         return context.makeImage()!
     }
@@ -158,6 +160,77 @@ public enum Composer {
     }
 
     // MARK: - Drawing
+
+    private static func makeContext(_ size: PixelSize) throws -> CGContext {
+        guard let context = CGContext(
+            data: nil, width: size.width, height: size.height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: colorSpace, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+        else { throw ComposeError.badColor("(cannot create a \(size.width)×\(size.height) context)") }
+        context.interpolationQuality = .high
+        context.setShouldAntialias(true)
+        return context
+    }
+
+    /// Mac windows never get a frame.
+    private static func effectiveFrame(_ r: ComposeRequest) -> Config.Frame {
+        r.platform == .macOS ? .none : r.style.frame
+    }
+
+    private static func ringFactor(_ frame: Config.Frame) -> Double {
+        frame == .bezel ? Layout.bezelRingFactor : 0
+    }
+
+    /// What `Layout` has to place: the frame image if there is one, otherwise the screenshot.
+    private static func flatContentSize(_ r: ComposeRequest) throws -> PixelSize {
+        guard effectiveFrame(r) == .image else { return PixelSize(width: r.screenshot.width, height: r.screenshot.height) }
+        guard let frameImage = r.frameImage else { throw ComposeError.missingFrameImage }
+        return PixelSize(width: frameImage.width, height: frameImage.height)
+    }
+
+    /// Screenshot and frame (everything but `tabletop3d`). `rect` is the frame image or, without one, the screen (top-left origin).
+    private static func drawFlatDevice(_ r: ComposeRequest, in rect: CGRect, frameColor: CGColor, context: CGContext) throws {
+        let height = r.canvas.height
+        let screenshotSize = PixelSize(width: r.screenshot.width, height: r.screenshot.height)
+        let frame = effectiveFrame(r)
+        if frame == .image {
+            guard let frameImage = r.frameImage else { throw ComposeError.missingFrameImage }
+            let hole = try FrameImage.screenRect(in: frameImage)
+            let expected = Double(screenshotSize.width) / Double(screenshotSize.height)
+            let actual = hole.width / hole.height
+            guard abs(actual / expected - 1) <= 0.01 else {
+                throw ComposeError.frameAspectMismatch(expected: expected, actual: actual)
+            }
+            let scale = rect.width / Double(frameImage.width)
+            let screen = CGRect(x: rect.minX + hole.minX * scale, y: rect.minY + hole.minY * scale,
+                                width: hole.width * scale, height: hole.height * scale)
+            context.draw(r.screenshot, in: flipped(screen, canvasHeight: height))
+            context.draw(frameImage, in: flipped(rect, canvasHeight: height))
+            return
+        }
+
+        let cgRect = flipped(rect, canvasHeight: height)
+        let radii = r.display.map { Layout.cornerRadii(display: $0, drawnWidth: rect.width) } ?? .zero
+        switch frame {
+        case .bezel:
+            let ring = Layout.bezelRingFactor * rect.width
+            context.setFillColor(frameColor)
+            context.addPath(roundedPath(cgRect.insetBy(dx: -ring, dy: -ring), radii.expanded(by: ring)))
+            context.fillPath()
+            drawScreenshot(r.screenshot, in: cgRect, radii: radii, context: context)
+        case .outline:
+            drawScreenshot(r.screenshot, in: cgRect, radii: radii, context: context)
+            let line = 0.006 * min(rect.width, rect.height)
+            context.setStrokeColor(frameColor)
+            context.setLineWidth(line)
+            context.addPath(roundedPath(cgRect.insetBy(dx: line / 2, dy: line / 2), radii.expanded(by: -line / 2)))
+            context.strokePath()
+        case .none, .image, .tabletop3d:   // the last two are drawn elsewhere
+            drawScreenshot(r.screenshot, in: cgRect, radii: radii, context: context)
+        }
+        if r.hasDynamicIsland, r.display?.name == "primary", !screenshotSize.isLandscape, frame == .outline || frame == .bezel {
+            drawIsland(in: cgRect, color: frameColor, context: context)
+        }
+    }
 
     private static func drawBackground(_ background: Colors.Background, in context: CGContext, size: PixelSize) {
         let rect = CGRect(x: 0, y: 0, width: size.width, height: size.height)

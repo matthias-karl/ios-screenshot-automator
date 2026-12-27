@@ -13,7 +13,7 @@ import Testing
             }
         }
         let index = output.appendingPathComponent("index.html")
-        try Report.writeIndex(finalDir: finalDir, to: index)
+        try Report.writeIndex(finalDir: finalDir, artworkDir: output.appendingPathComponent("artwork"), to: index)
         let html = try String(contentsOf: index, encoding: .utf8)
 
         #expect(html.components(separatedBy: "<img ").count - 1 == 4)
@@ -23,11 +23,24 @@ import Testing
         #expect(!html.contains(output.path))     // relative paths only
     }
 
+    @Test func artworkIsShownWithItsSafeArea() throws {
+        let output = FileManager.default.temporaryDirectory.appendingPathComponent("report-\(UUID().uuidString)")
+        let artwork = output.appendingPathComponent("artwork")
+        try Composer.writePNG(TestImage.opaque(PixelSize(width: 30, height: 20), .pRed), to: artwork.appendingPathComponent("en-US/search.png"))
+        let index = output.appendingPathComponent("index.html")
+        try Report.writeIndex(finalDir: output.appendingPathComponent("final"), artworkDir: artwork, to: index)
+        let html = try String(contentsOf: index, encoding: .utf8)
+        #expect(html.contains("<h2>en-US</h2>") && html.contains("<h3>Search results</h3>"))
+        #expect(html.contains("src=\"artwork/en-US/search.png\""))
+        #expect(html.components(separatedBy: "<img ").count - 1 == 1)
+        #expect(html.contains("<i style=\"left:21.77"))       // 836 of 3840 px
+    }
+
     @Test func emptyOutputStillProducesAValidPage() throws {
         let output = FileManager.default.temporaryDirectory.appendingPathComponent("report-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: output.appendingPathComponent("final"), withIntermediateDirectories: true)
         let index = output.appendingPathComponent("index.html")
-        try Report.writeIndex(finalDir: output.appendingPathComponent("final"), to: index)
+        try Report.writeIndex(finalDir: output.appendingPathComponent("final"), artworkDir: output.appendingPathComponent("artwork"), to: index)
         let html = try String(contentsOf: index, encoding: .utf8)
         #expect(html.contains("<html"))
         #expect(!html.contains("<img "))

@@ -6,6 +6,7 @@ Everything about `screenshots.json`, the `screenshots` tool and the `ScreenshotA
 - [`screenshots.json`](#screenshotsjson)
 - [Sizes](#sizes)
 - [Frame styles, background, captions](#frame-styles-background-captions)
+- [Header and search images](#header-and-search-images)
 - [Commands and exit codes](#commands-and-exit-codes)
 - [Output](#output)
 - [Test library](#test-library)
@@ -64,6 +65,14 @@ Complete example (all options):
       "subtitle": { "de-DE": "Mit Erinnerungen", "en-US": "With reminders" }
     }
   },
+  "artwork": {
+    "header": {
+      "devices": [
+        { "size": "ipad-13", "shot": "01_Home", "x": 0.3, "y": 0.6, "height": 1.0, "angle": -6 },
+        { "size": "iphone-6.3", "shot": "01_Home", "x": 0.55, "y": 0.75, "height": 1.3 }
+      ]
+    }
+  },
   "macCanvas": { "width": 2880, "height": 1800 },
   "output": "screenshots"
 }
@@ -87,6 +96,7 @@ Paths (`project`, `workspace`, `frameImage`, `output`) are relative to the folde
 | `style` | see below | Look of all images. |
 | `sizeStyles` | `{}` | Per size ID; **replaces** `style` completely for that size (missing fields take their defaults, not the values from `style`). |
 | `shots` | `{}` | Headline (`title`) and optional `subtitle` per shot name and language. A shot without an entry gets no text. |
+| `artwork` | `{}` | Images for the product page header (`header`) and the search results (`search`), see [Header and search images](#header-and-search-images). |
 | `macCanvas` | 2880×1800 | Output size for Mac screenshots; use one of the sizes the App Store accepts for Mac (the `mac` row below, landscape). The validator requires every Mac image to have exactly this size. |
 | `output` | `screenshots` | Output folder. |
 
@@ -107,6 +117,7 @@ Rules the tool enforces (each problem is reported as `path: message`, exit code 
 - Titles and subtitles must exist for **every** language and use exactly the configured language codes (a title under `de` while the language is `de-DE` is an error with the hint to use `de-DE`).
 - `frame: image` needs `frameImage`; colors must be valid; `landscape` entries must be in `sizes`.
 - `frame: tabletop3d` only in `sizeStyles.iphone-duo-tabletop` (where it is the default anyway: a `sizeStyles.iphone-duo-tabletop` entry without `frame` keeps it); `iphone-duo-tabletop` is always portrait, so it may not appear in `landscape`; `tabletop` angles must lie in the ranges above.
+- `artwork` knows only `header` and `search`; every device needs a `size` that is in the `sizes` of a target.
 - An iPhone size set needs `iphone-6.3`, an iPad size set needs `ipad-13`, Mac needs `mac`, Apple TV needs `appletv` (App Store requirement). More than one Watch size is an error. A set without iPhone Duo gives a warning (from April 2027 required for apps built with the iOS 27.1 SDK).
 
 ## Sizes
@@ -146,15 +157,62 @@ On macOS the window screenshot is drawn with a soft shadow on the canvas (16:10)
 
 **Captions.** The caption area is 18 % of the canvas height at the top or bottom. The title is bold, starts at 4.2 % of the canvas height (subtitle regular, 2.6 %), wraps to at most 2 title lines and 1 subtitle line, shrinks in 5 % steps down to 60 % and is then shortened with "…". Text never leaves the caption area. Emoji, umlauts and non-Latin scripts are laid out with CoreText font fallback. `font` takes a path to a `.ttf`/`.otf` file.
 
+## Header and search images
+
+From iOS 27 and iPadOS 27 on the App Store can show a separate image above the product page and in the search results. Both are optional: without them the store shows your screenshots in the search results. The tool builds them from the screenshots it has already taken, one image per language, in `screenshots/artwork/<language>/`. They are not part of `final/`, because they are no screenshots; upload them in App Store Connect.
+
+| ID | App Store Connect | Size of the image | Safe area (from the top left) |
+|---|---|---|---|
+| `header` | Product page header | 3840×1646 | 1646×661 at 1097, 493 |
+| `search` | Search results | 3840×2560 | 2168×1030 at 836, 765 |
+
+Verified against <https://developer.apple.com/help/app-store-connect/reference/app-information/creative-assets-specifications> on 2026-12-27. Apple crops the images differently per device; only the safe area is visible everywhere. `index.html` marks it with a dashed line, so put what matters there and let the rest run off the canvas.
+
+```json
+{
+  "version": 2,
+  "project": "Demo.xcodeproj",
+  "targets": [
+    { "platform": "iOS", "scheme": "Demo", "tests": "DemoUITests/Screenshots", "sizes": ["iphone-6.3", "ipad-13"] }
+  ],
+  "languages": ["de-DE", "en-US"],
+  "artwork": {
+    "header": {
+      "devices": [
+        { "size": "ipad-13", "shot": "01_Home", "x": 0.3, "y": 0.6, "height": 1.0, "angle": -6 },
+        { "size": "iphone-6.3", "shot": "03_Detail", "x": 0.55, "y": 0.75, "height": 1.3 }
+      ]
+    },
+    "search": {
+      "background": { "color": "#1f881b" },
+      "devices": [{ "size": "iphone-6.3", "shot": "01_Home", "y": 0.7, "height": 1.2 }]
+    }
+  }
+}
+```
+
+| Field | Default | Meaning |
+|---|---|---|
+| `devices` | required | The devices from back to front: later ones cover earlier ones. |
+| `devices[].size`, `devices[].shot` | required | Which screenshot: a `size` from `targets` and the name of a `shot`. |
+| `devices[].x`, `devices[].y` | 0.5 | Center of the device as fraction of the width and height of the image (`0`, `0` = top left). |
+| `devices[].height` | 0.8 | Height of the device as fraction of the height of the image. More than 1 runs off the image. |
+| `devices[].angle` | 0 | Rotation in degrees, clockwise. |
+| `background` | that of `style` | As in `style`. |
+
+Each device gets the frame of its size (`style` / `sizeStyles`, so `iphone-duo-tabletop` appears in 3D) and a soft shadow. Titles are not drawn. With several `appearances` the first one is used. A run filtered with `--size` or `--scheme` rebuilds an image only if it covers all sizes the image needs; after changing `artwork`, `screenshots compose` is enough.
+
+Apple's [asset best practices](https://developer.apple.com/app-store/asset-best-practices/) ask for a single clear idea and rule out prices, web addresses and Apple awards.
+
 ## Commands and exit codes
 
 | Command | Purpose |
 |---|---|
 | `screenshots init` | Asks for scheme, UI-test target, sizes, languages, frame style and two gradient colors; writes `screenshots.json` and `<UITestTarget>/Screenshots.swift`, offers to add `screenshots/raw/` and `screenshots/.work/` to `.gitignore`. Never overwrites an existing config or test file. The wizard offers iOS sizes and preselects the required ones plus every installed one except `iphone-duo-inner` and `iphone-duo-tabletop` (they need the device unfolded); add tvOS/macOS/watchOS targets by hand. **Without a terminal or with `--yes` it asks nothing**: `--scheme`, `--ui-tests`, `--size` (repeatable), `--language` (repeatable), `--frame`, `--frame-image`, `--gradient` (twice) override the defaults, `--no-gitignore` leaves `.gitignore` alone; invalid values exit with 2. |
 | `screenshots run` | Capture, compose, validate, write `index.html`. Filters: `--size`, `--language`, `--scheme` (each repeatable; a scheme no target has is an error). With Xcode 27.3 or later the tests put the iPhone Duo into the pose each size needs. With an older Xcode the run stops before each change of the pose and waits for Enter while you change it (if you cancel, the runs that need it are skipped); without a terminal the tool then stops before capturing and tells you to run the sizes one after another. |
-| `screenshots compose` | Rebuild final images from existing raw images. Starts no simulator. Same filters. |
+| `screenshots compose` | Rebuild final images and artwork from existing raw images. Starts no simulator. Same filters. |
 | `screenshots check` | Config, installed simulators, required sizes, texts without a matching shot (once `raw/` has images). Changes nothing. |
-| `screenshots sizes` | All known sizes and the chosen simulator. |
+| `screenshots sizes` | All known sizes and the chosen simulator, and the artwork sizes. |
 
 All commands take `--config <path>` (default `./screenshots.json`).
 
@@ -172,6 +230,7 @@ Environment: `SCREENSHOTS_COMMAND_TIMEOUT` is the longest time in seconds one `x
 screenshots/
 ├── raw/<size>/<language>-<appearance>/<shot>.png    raw screenshots, unchanged
 ├── final/<language>/<size>_<shot>[_dark].png        final images, exact App Store size
+├── artwork/<language>/header.png, search.png        product page header and search results
 ├── index.html                                       overview of the final images
 └── .work/                                           derived data and result bundles
 ```
@@ -252,6 +311,7 @@ On a device with two displays `shot()` captures the display named by the tool (`
 | `screenshot protocol version …` | The `ScreenshotAutomator` package in your app and the installed tool are different releases; update both. |
 | `raw image … is …; not a valid size for …` | The test ran on the wrong simulator. Plan and run use the same selection; check what is booted. |
 | `has texts, but no test produced a shot named "…"` | A title in `shots` without a matching `shot("…")`. Fix the name or remove the entry. Only a run over every size checks this (some shots exist for one size only, such as a tabletop screen). |
+| `artwork … no raw image … for …` | `artwork` names a shot that the tests did not take for this size. Fix `shot` or `size`. |
 | `all languages need the same shots` | One language lacks a shot (a failed run); fix the failing run. |
 | `The iPhone Duo is not closed` / `is not opened flat` / `is not in tabletop pose` | The Duo is in another pose. The message says what to do: set the pose in DeviceHub (with an Xcode before 27.3), or shut the simulator down if the tests could not fold it. See [Platform notes](#platform-notes). |
 | `This run needs the iPhone Duo in 2 poses` | Duo sizes in one run without a terminal and with an Xcode before 27.3, where only you can change the pose. Run them one after another with `--size`, changing the pose in between. |
