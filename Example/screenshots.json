@@ -1,0 +1,48 @@
+{
+  "version": 2,
+  "project": "Demo.xcodeproj",
+  "targets": [
+    {
+      "platform": "iOS",
+      "scheme": "Demo",
+      "tests": "DemoUITests/Screenshots",
+      "sizes": ["iphone-6.3", "iphone-6.9", "iphone-duo-outer", "ipad-13"]
+    },
+    {
+      "platform": "tvOS",
+      "scheme": "DemoTV",
+      "tests": "DemoTVUITests/Screenshots",
+      "sizes": ["appletv"]
+    }
+  ],
+  "languages": ["de-DE", "en-US"],
+  "appearances": ["light"],
+  "style": {
+    "background": { "gradient": ["#1f881b", "#79b474"], "angle": 135 },
+    "frame": "outline",
+    "caption": { "color": "#FFFFFF", "position": "top" }
+  },
+  "shots": {
+    "01_Home":     { "title": { "de-DE": "Alle Pflanzen im Blick", "en-US": "All your plants at a glance" } },
+    "02_Items":    { "title": { "de-DE": "Gießen nicht vergessen",  "en-US": "Never miss a watering" } },
+    "03_Detail":   { "title": { "de-DE": "Alles zu jeder Pflanze",  "en-US": "Everything about each plant" } },
+    "04_Settings": { "title": { "de-DE": "Einfach einstellbar",     "en-US": "Easy to set up" } }
+  },
+  "artwork": {
+    "header": {
+      "devices": [
+        { "size": "ipad-13", "shot": "02_Items", "x": 0.3, "y": 0.6, "height": 1.0, "angle": -6 },
+        { "size": "iphone-6.9", "shot": "04_Settings", "x": 0.72, "y": 0.65, "height": 1.1, "angle": 6 },
+        { "size": "iphone-6.3", "shot": "01_Home", "y": 0.75, "height": 1.3 }
+      ]
+    },
+    "search": {
+      "devices": [
+        { "size": "iphone-6.9", "shot": "02_Items", "x": 0.27, "y": 0.62, "height": 0.95, "angle": -8 },
+        { "size": "iphone-6.9", "shot": "03_Detail", "x": 0.73, "y": 0.62, "height": 0.95, "angle": 8 },
+        { "size": "iphone-6.3", "shot": "01_Home", "y": 0.68, "height": 1.2 }
+      ]
+    }
+  },
+  "output": "screenshots"
+}
