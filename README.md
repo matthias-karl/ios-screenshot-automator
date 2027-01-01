@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="Icon/icon.png" alt="ios-screenshot-automator icon" width="128">
+</p>
+
 # ios-screenshot-automator
 
 App Store screenshots from **one config file and one command**. Your UI tests only navigate and call `shot("Name")`; the `screenshots` tool picks simulators, captures every language, adds background, device outline and headline, and checks the result against Apple's rules.
