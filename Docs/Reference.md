@@ -266,7 +266,7 @@ On a device with two displays `shot()` captures the display named by the tool (`
 
 ## Platform notes
 
-- **iPhone, iPad.** Status bar override and appearance through `simctl`. iPad uses the floating tab bar on iPadOS 18+ (no `TabBar` element); see Tabs above.
+- **iPhone, iPad.** Status bar override and appearance through `simctl`. iPad uses the floating tab bar on iPadOS 18+ (no `TabBar` element); see Tabs above. The iPad also shows the date in its status bar, in the system language of the simulator and not in the language of the run: on a German simulator the `en-US` images read "Freitag 1. Jan.". `screenshots check` cannot see that. Set the language in the simulator's Settings and capture that language again with `--size ipad-13 --language en-US`.
 - **iPhone Duo.** The device has three poses. With Xcode 27.3 or later the tests set them themselves (`XCUIHinge`):
   - **Closed** (after booting): the app runs on the outer display, `iphone-duo-outer`. With an older Xcode this is automatic only on a freshly booted Duo; after opening it, close it in DeviceHub again.
   - **Opened flat**: the inner display lights up and shows the app in landscape, `iphone-duo-inner` with `"landscape": ["iphone-duo-inner"]` in the target. The Duo is closed again after each run (one size, language and appearance). If a run dies before that (a crash or a timeout), it stays open until the next `iphone-duo-outer` run closes it or the simulator shuts down.
